@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "570152194312",
+    "project_id": "streakup-eac4d",
+    "storage_bucket": "streakup-eac4d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:570152194312:android:affef543f5597c26895cbd",
+        "android_client_info": {
+          "package_name": "com.cse464.streakup"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD7Mm46LCxw1xdSyg_-jBNI4GYhWAKhgFg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
