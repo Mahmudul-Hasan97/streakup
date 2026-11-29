@@ -31,7 +31,9 @@ In the Playground, type `request.time` for timestamp fields when you build write
 | U1 | (not signed in) | get | `/users/aaa` | ❌ Deny |
 | U2 | `aaa` | get | `/users/aaa` | ✅ Allow (owner) |
 | U3 | `bbb` | get | `/users/aaa` | ✅ Allow (accepted friend) |
-| U4 | `ccc` | get | `/users/bbb` | ✅ Allow (pending request, so the name can be shown) |
+| U4 | `bbb` | get | `/users/ccc` | ✅ Allow (receiver of a pending request sees who sent it) |
+| U4b | `ccc` | get | `/users/bbb` | ❌ Deny (sender of a pending request can't read the receiver yet) |
+| U4c | Accept: `bbb` updates `/friendships/bbb_ccc` status → `accepted`, then `ccc` | get | `/users/bbb` | ✅ Allow (now accepted friends). **Set status back to `pending` afterwards.** |
 | U5 | `ccc` | get | `/users/aaa` | ❌ Deny (no friendship) |
 | U6 | `aaa` | update | `/users/aaa`: change `weeklyScore` to 3 | ✅ Allow |
 | U7 | `aaa` | update | `/users/aaa`: change `username` to `bob` | ❌ Deny (username is locked) |
