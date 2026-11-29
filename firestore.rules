@@ -41,6 +41,13 @@ service cloud.firestore {
         && get(friendshipPath(me(), other)).data.status == 'accepted';
     }
 
+    // A PENDING request sent by [other] to me (I am the receiver).
+    function hasPendingRequestFrom(other) {
+      return hasFriendshipWith(other)
+        && get(friendshipPath(me(), other)).data.status == 'pending'
+        && get(friendshipPath(me(), other)).data.requestedBy == other;
+    }
+
     // Limits match lib/utils/validators.dart.
     function validName(v) {
       return v is string && v.trim().size() >= 1 && v.size() <= 50;
@@ -67,10 +74,12 @@ service cloud.firestore {
           && validCount(d.longestStreak);
       }
 
-      // Owner, or the other side of a pending/accepted friendship
-      // (pending lets the receiver see who sent the request).
+      // Owner, an accepted friend, or the RECEIVER of a pending request
+      // (so they can see who sent it). The sender of a pending request
+      // can NOT read the receiver's profile until it is accepted.
       allow read: if isOwner(userId)
-        || (signedIn() && hasFriendshipWith(userId));
+        || (signedIn() && isFriendOf(userId))
+        || (signedIn() && hasPendingRequestFrom(userId));
 
       // Created once at registration, in the same transaction that reserves
       // the username, so the username doc must point back to this user.
