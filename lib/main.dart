@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 
 import 'firebase_options.dart';
 import 'providers/auth_provider.dart';
+import 'providers/friend_provider.dart';
 import 'repositories/auth_repository.dart';
+import 'repositories/friend_repository.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/home_shell.dart';
 
@@ -22,6 +24,13 @@ class StreakUpApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider(AuthRepository())),
+        // Friends: restarts its streams when the signed-in user changes and
+        // clears everything on logout.
+        ChangeNotifierProxyProvider<AuthProvider, FriendProvider>(
+          create: (_) => FriendProvider(FriendRepository()),
+          update: (_, auth, friends) =>
+              friends!..updateSession(auth.uid, auth.profile),
+        ),
 
         // TODO(teammates): register the other feature providers here.
         // Each one depends on the signed-in uid, so use
@@ -31,7 +40,6 @@ class StreakUpApp extends StatelessWidget {
         //
         // TODO: HabitProvider    (habits stream, create/edit/archive, today's list)
         // TODO: CheckInProvider  (log stream, check in / undo, streaks)
-        // TODO: FriendProvider   (requests, friends, leaderboard, cheers)
       ],
       child: MaterialApp(
         title: 'StreakUp',
