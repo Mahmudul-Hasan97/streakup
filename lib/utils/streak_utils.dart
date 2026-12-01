@@ -88,3 +88,67 @@ StreakResult computeStreaks(
     completionRate: countedDays == 0 ? 0.0 : doneDays / countedDays,
   );
 }
+
+// ---------- Check-in helpers (used inside the check-in transaction) ----------
+
+/// Keeps a log count between 0 and the daily target. Counting past the
+/// target adds nothing, so taps above it are ignored.
+int clampCount(int count, int dailyTarget) {
+  final target = dailyTarget < 1 ? 1 : dailyTarget;
+  if (count < 0) return 0;
+  if (count > target) return target;
+  return count;
+}
+
+/// How a check-in changes the "completed check-ins" totals:
+/// +1 when the day becomes done, -1 when it stops being done, else 0.
+/// A partial count (5 of 8) never changes the totals.
+int doneDelta({required bool wasDone, required bool isDone}) {
+  if (!wasDone && isDone) return 1;
+  if (wasDone && !isDone) return -1;
+  return 0;
+}
+
+/// The check-in numbers kept on /users/{userId}.
+class UserStats {
+  final int weeklyScore;
+  final String weekKey;
+  final int totalCheckIns;
+  final int longestStreak;
+
+  const UserStats({
+    required this.weeklyScore,
+    required this.weekKey,
+    required this.totalCheckIns,
+    required this.longestStreak,
+  });
+
+  bool sameAs(UserStats other) =>
+      weeklyScore == other.weeklyScore &&
+      weekKey == other.weekKey &&
+      totalCheckIns == other.totalCheckIns &&
+      longestStreak == other.longestStreak;
+}
+
+/// New user stats after one check-in change.
+/// - The weekly score starts again from 0 when the week key has changed.
+/// - Totals never go below 0.
+/// - The longest streak never goes down.
+UserStats nextUserStats(
+  UserStats old, {
+  required String currentWeekKey,
+  required int delta,
+  required int habitBestStreak,
+}) {
+  final score = old.weekKey == currentWeekKey ? old.weeklyScore : 0;
+  final newScore = score + delta;
+  final newTotal = old.totalCheckIns + delta;
+  return UserStats(
+    weeklyScore: newScore < 0 ? 0 : newScore,
+    weekKey: currentWeekKey,
+    totalCheckIns: newTotal < 0 ? 0 : newTotal,
+    longestStreak: habitBestStreak > old.longestStreak
+        ? habitBestStreak
+        : old.longestStreak,
+  );
+}

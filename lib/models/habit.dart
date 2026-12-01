@@ -33,6 +33,9 @@ class Habit {
   /// True if the habit is scheduled on the weekday of [day].
   bool isScheduledOn(DateTime day) => scheduleDays.contains(day.weekday);
 
+  /// True if the habit should appear in the Today list on [day].
+  bool isDueOn(DateTime day) => !archived && isScheduledOn(day);
+
   factory Habit.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? const <String, dynamic>{};
     final rawDays = data['scheduleDays'];
