@@ -7,6 +7,7 @@ import 'providers/auth_provider.dart';
 import 'repositories/auth_repository.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/home_shell.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,7 +37,9 @@ class StreakUpApp extends StatelessWidget {
       child: MaterialApp(
         title: 'StreakUp',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.deepOrange),
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: ThemeMode.system,
         home: const AuthGate(),
       ),
     );
