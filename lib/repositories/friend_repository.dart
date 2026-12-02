@@ -69,6 +69,11 @@ class FriendRepository {
     return uid is String && uid.isNotEmpty ? uid : null;
   }
 
+  /// Exact-match username lookup for the "Add a friend" search.
+  /// Reads only /usernames/{username} (rules do not allow listing it or
+  /// reading a non-friend's profile). Returns the owner's uid, or null.
+  Future<String?> lookupUsername(String username) => findUserId(username);
+
   /// Sends a friend request to [username].
   /// Runs in a transaction so two people sending at the same moment cannot
   /// create two documents, and handles:

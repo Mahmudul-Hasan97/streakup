@@ -11,7 +11,6 @@ import '../../widgets/app_card.dart';
 import '../../widgets/cheer_bottom_sheet.dart';
 import '../../widgets/gradient_header.dart';
 import '../../widgets/initials_avatar.dart';
-import '../../widgets/primary_button.dart';
 import '../../widgets/section_header.dart';
 import '../../widgets/state_views.dart';
 
@@ -48,12 +47,30 @@ class _FriendsScreenState extends State<FriendsScreen> {
       ));
   }
 
-  Future<void> _sendRequest() async {
+  // Result of the last username search (null = nothing searched yet).
+  UserLookup? _lookup;
+
+  Future<void> _search() async {
+    final provider = context.read<FriendProvider>();
+    if (provider.isSearching || provider.isSending) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    final result = await context
-        .read<FriendProvider>()
-        .sendRequest(_searchController.text.replaceFirst('@', ''));
-    if (result.success) _searchController.clear();
+    setState(() => _lookup = null);
+    final found = await provider.lookupUsername(_searchController.text);
+    if (!mounted) return;
+    setState(() => _lookup = found);
+  }
+
+  Future<void> _sendRequest() async {
+    final target = _lookup;
+    if (target == null || !target.canSend) return;
+    final result = await context.read<FriendProvider>().sendRequest(
+      target.username,
+    );
+    if (!mounted) return;
+    if (result.success) {
+      _searchController.clear();
+      setState(() => _lookup = null);
+    }
     _showMessage(result);
   }
 
@@ -226,33 +243,70 @@ class _FriendsScreenState extends State<FriendsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Send a request by username. They appear here once they accept.',
+              'Search a friend by their exact username. They appear here once they accept.',
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: AppSpacing.md),
-            TextFormField(
-              controller: _searchController,
-              focusNode: _searchFocus,
-              enabled: !friends.isSending,
-              autocorrect: false,
-              textInputAction: TextInputAction.send,
-              maxLength: maxUsernameLength + 1, // allows the optional "@"
-              decoration: const InputDecoration(
-                hintText: 'username',
-                prefixIcon: Icon(Icons.alternate_email),
-                counterText: '',
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _searchController,
+                    focusNode: _searchFocus,
+                    enabled: !friends.isSending,
+                    // Not a login field: stop Chrome's "Save password?" and
+                    // suggestions.
+                    autofillHints: const <String>[],
+                    enableSuggestions: false,
+                    autocorrect: false,
+                    keyboardType: TextInputType.text,
+                    textInputAction: TextInputAction.search,
+                    maxLength: maxUsernameLength + 1, // allows the optional "@"
+                    decoration: const InputDecoration(
+                      hintText: 'username',
+                      prefixIcon: Icon(Icons.alternate_email),
+                      counterText: '',
+                    ),
+                    validator: (value) =>
+                        validateUsername((value ?? '').replaceFirst('@', '')),
+                    onChanged: (_) {
+                      if (_lookup != null) setState(() => _lookup = null);
+                    },
+                    onFieldSubmitted: (_) => _search(),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                SizedBox(
+                  height: 56,
+                  width: 56,
+                  child: FilledButton(
+                    onPressed: friends.isSearching || friends.isSending
+                        ? null
+                        : _search,
+                    style: FilledButton.styleFrom(padding: EdgeInsets.zero),
+                    child: friends.isSearching
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.5,
+                              semanticsLabel: 'Searching',
+                            ),
+                          )
+                        : const Icon(Icons.search, semanticLabel: 'Search'),
+                  ),
+                ),
+              ],
+            ),
+            if (_lookup != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              _LookupResultCard(
+                result: _lookup!,
+                sending: friends.isSending,
+                onSend: _sendRequest,
               ),
-              validator: (value) =>
-                  validateUsername((value ?? '').replaceFirst('@', '')),
-              onFieldSubmitted: (_) => _sendRequest(),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            PrimaryButton(
-              label: 'Send request',
-              icon: Icons.person_add_alt_1,
-              busy: friends.isSending,
-              onPressed: _sendRequest,
-            ),
+            ],
             // Requests I sent show up right here as "result" cards.
             for (final request in friends.outgoingRequests) ...[
               const SizedBox(height: AppSpacing.sm),
@@ -266,6 +320,84 @@ class _FriendsScreenState extends State<FriendsScreen> {
 }
 
 // ---------- Small widgets ----------
+
+/// Result of a username search: who was found and what can be done.
+class _LookupResultCard extends StatelessWidget {
+  const _LookupResultCard({
+    required this.result,
+    required this.sending,
+    required this.onSend,
+  });
+
+  final UserLookup result;
+  final bool sending;
+  final VoidCallback onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final handle = '@${result.username}';
+
+    final (String title, String? subtitle, String? button) = switch (result
+        .status) {
+      LookupStatus.found => ('$handle — user found', null, 'Send request'),
+      LookupStatus.notFound => ('No user with that username', null, null),
+      LookupStatus.isSelf => ("That's you!", handle, 'Send request'),
+      LookupStatus.alreadyFriends => ('Already friends', handle, null),
+      LookupStatus.requestSent => ('Request already sent', handle, null),
+      LookupStatus.error => (result.message, null, null),
+    };
+    final isProblem =
+        result.status == LookupStatus.notFound ||
+        result.status == LookupStatus.error;
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isProblem ? Icons.search_off : Icons.person_outline,
+            color: isProblem ? colors.error : colors.onSurfaceVariant,
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: theme.textTheme.titleSmall),
+                if (subtitle != null)
+                  Text(subtitle, style: theme.textTheme.bodySmall),
+              ],
+            ),
+          ),
+          if (button != null) ...[
+            const SizedBox(width: AppSpacing.sm),
+            FilledButton(
+              // Disabled for my own username and while a request is sending.
+              onPressed: result.canSend && !sending ? onSend : null,
+              child: sending
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        semanticsLabel: 'Sending',
+                      ),
+                    )
+                  : Text(button),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
 
 /// Keeps content at a comfortable width on wide (web) screens,
 /// with the normal 16px screen gutters on phones.
@@ -332,9 +464,9 @@ class _FriendsHeader extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.xl,
+            AppSpacing.md,
+            AppSpacing.xl,
             AppSpacing.lg,
-            AppSpacing.xl,
-            AppSpacing.xl,
           ),
           child: Center(
             child: ConstrainedBox(
@@ -359,7 +491,7 @@ class _FriendsHeader extends StatelessWidget {
                     ),
                   ),
                   if (showPodium && board.isNotEmpty) ...[
-                    const SizedBox(height: AppSpacing.xl),
+                    const SizedBox(height: AppSpacing.md),
                     _Podium(top: board.take(3).toList()),
                   ],
                 ],
@@ -415,11 +547,11 @@ class _PodiumPlace extends StatelessWidget {
     final brand = StreakUpBrand.of(context);
     final medal = _Medal.forRank(entry.rank);
     final name = entry.user.name.isEmpty ? AppUser.unknownName : entry.user.name;
-    final avatarSize = first ? 64.0 : 52.0;
+    final avatarSize = first ? 52.0 : 44.0;
     final pedestal = switch (entry.rank) {
-      1 => 76.0,
-      2 => 56.0,
-      _ => 42.0,
+      1 => 52.0,
+      2 => 40.0,
+      _ => 30.0,
     };
     final unit = entry.score == 1 ? 'check-in' : 'check-ins';
 

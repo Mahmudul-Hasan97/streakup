@@ -55,9 +55,8 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _openRegister() async {
     final auth = context.read<AuthProvider>();
     auth.clearError();
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const RegisterScreen()),
-    );
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const RegisterScreen()));
     // Back on login: drop any error left over from the register screen.
     if (mounted) auth.clearError();
   }
@@ -74,58 +73,60 @@ class _LoginScreenState extends State<LoginScreen> {
       scoreLabel: 'NEXT GOAL',
       scoreValue: 30,
       scoreCaption: 'day streak',
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (auth.errorMessage != null) ...[
-              ErrorBanner(message: auth.errorMessage!),
-              const SizedBox(height: AppSpacing.lg),
-            ],
-            TextFormField(
-              controller: _emailController,
-              enabled: !busy,
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.next,
-              autofillHints: const [AutofillHints.email],
-              maxLength: maxEmailLength,
-              decoration: const InputDecoration(
-                labelText: 'Email',
-                prefixIcon: Icon(Icons.email_outlined),
-                counterText: '', // hide the 0/100 counter
-              ),
-              validator: validateEmail,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextFormField(
-              controller: _passwordController,
-              enabled: !busy,
-              obscureText: _hidePassword,
-              textInputAction: TextInputAction.done,
-              autofillHints: const [AutofillHints.password],
-              maxLength: maxPasswordLength,
-              decoration: InputDecoration(
-                labelText: 'Password',
-                prefixIcon: const Icon(Icons.lock_outline),
-                counterText: '',
-                suffixIcon: PasswordToggle(
-                  hidden: _hidePassword,
-                  onPressed: () =>
-                      setState(() => _hidePassword = !_hidePassword),
+      child: AutofillGroup(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (auth.errorMessage != null) ...[
+                ErrorBanner(message: auth.errorMessage!),
+                const SizedBox(height: AppSpacing.lg),
+              ],
+              TextFormField(
+                controller: _emailController,
+                enabled: !busy,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.email],
+                maxLength: maxEmailLength,
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  prefixIcon: Icon(Icons.email_outlined),
+                  counterText: '', // hide the 0/100 counter
                 ),
+                validator: validateEmail,
               ),
-              validator: validatePassword,
-              onFieldSubmitted: (_) => _submit(),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            SubmitButton(label: 'Log in', busy: busy, onPressed: _submit),
-            const SizedBox(height: AppSpacing.md),
-            TextButton(
-              onPressed: busy ? null : _openRegister,
-              child: const Text("Don't have an account? Register"),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.md),
+              TextFormField(
+                controller: _passwordController,
+                enabled: !busy,
+                obscureText: _hidePassword,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.password],
+                maxLength: maxPasswordLength,
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  prefixIcon: const Icon(Icons.lock_outline),
+                  counterText: '',
+                  suffixIcon: PasswordToggle(
+                    hidden: _hidePassword,
+                    onPressed: () =>
+                        setState(() => _hidePassword = !_hidePassword),
+                  ),
+                ),
+                validator: validatePassword,
+                onFieldSubmitted: (_) => _submit(),
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              SubmitButton(label: 'Log in', busy: busy, onPressed: _submit),
+              const SizedBox(height: AppSpacing.md),
+              TextButton(
+                onPressed: busy ? null : _openRegister,
+                child: const Text("Don't have an account? Register"),
+              ),
+            ],
+          ),
         ),
       ),
     );

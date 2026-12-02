@@ -9,6 +9,7 @@ import '../repositories/friend_repository.dart';
 import '../utils/friend_errors.dart';
 import '../utils/leaderboard_utils.dart';
 import '../utils/network_errors.dart';
+import '../utils/validators.dart';
 import '../utils/write_utils.dart';
 
 /// Result of a write action, so the screen can show a SnackBar.
@@ -17,6 +18,26 @@ class ActionResult {
   final String message;
   const ActionResult.ok(this.message) : success = true;
   const ActionResult.error(this.message) : success = false;
+}
+
+/// Outcome of searching a username in "Add a friend".
+enum LookupStatus {
+  found, // exists, a request can be sent
+  notFound,
+  isSelf,
+  alreadyFriends,
+  requestSent, // I already sent a request
+  error, // invalid input or network problem, see message
+}
+
+class UserLookup {
+  final LookupStatus status;
+  final String username; // lowercase, without "@"
+  final String message; // only used for LookupStatus.error
+  const UserLookup(this.status, this.username, [this.message = '']);
+
+  /// True when "Send request" should be enabled.
+  bool get canSend => status == LookupStatus.found;
 }
 
 /// Friend requests, friends list, weekly leaderboard and cheers.
@@ -53,6 +74,7 @@ class FriendProvider extends ChangeNotifier {
   bool _isOffline = false; // set by a stream error, cleared by the next snapshot
 
   bool _sending = false;
+  bool _searching = false;
   final Set<String> _busyUids = {}; // uids with a write in progress
   int _friendshipLimit = FriendRepository.pageSize;
   int _cheerLimit = FriendRepository.pageSize;
@@ -68,6 +90,9 @@ class FriendProvider extends ChangeNotifier {
 
   /// True while a friend request is being sent — disable the button.
   bool get isSending => _sending;
+
+  /// True while a username search is running — disable the search button.
+  bool get isSearching => _searching;
 
   /// True while accept / decline / unfriend / cheer runs for [uid].
   bool isBusyWith(String uid) => _busyUids.contains(uid);
@@ -269,6 +294,7 @@ class FriendProvider extends ChangeNotifier {
     _loadError = null;
     _isOffline = false;
     _sending = false;
+    _searching = false;
     _busyUids.clear();
     _friendshipLimit = FriendRepository.pageSize;
     _cheerLimit = FriendRepository.pageSize;
@@ -276,6 +302,48 @@ class FriendProvider extends ChangeNotifier {
   }
 
   // ---------- Actions ----------
+
+  /// Looks up one username (exact match) and says what the UI may offer.
+  /// Never throws: problems come back as [LookupStatus.error].
+  Future<UserLookup> lookupUsername(String input) async {
+    final clean = normalizeUsername(input.replaceFirst('@', ''));
+    final invalid = validateUsername(clean);
+    if (invalid != null) return UserLookup(LookupStatus.error, clean, invalid);
+    if (_searching) {
+      return UserLookup(LookupStatus.error, clean, 'Please wait...');
+    }
+    final myUid = _uid;
+    if (myUid == null) {
+      return UserLookup(LookupStatus.error, clean, 'You are signed out.');
+    }
+    if (clean == _me?.username) return UserLookup(LookupStatus.isSelf, clean);
+
+    _searching = true;
+    _notify();
+    try {
+      final targetUid = await _repo.lookupUsername(clean);
+      if (_uid != myUid) {
+        return UserLookup(LookupStatus.error, clean, 'You are signed out.');
+      }
+      if (targetUid == null) return UserLookup(LookupStatus.notFound, clean);
+      if (targetUid == myUid) return UserLookup(LookupStatus.isSelf, clean);
+      _knownUsernames[targetUid] = clean;
+      for (final f in _friendships) {
+        if (f.otherUserId(myUid) != targetUid) continue;
+        if (f.isAccepted) return UserLookup(LookupStatus.alreadyFriends, clean);
+        if (f.isPending && f.requestedBy == myUid) {
+          return UserLookup(LookupStatus.requestSent, clean);
+        }
+      }
+      // Includes "they already asked me": sending then auto-accepts.
+      return UserLookup(LookupStatus.found, clean);
+    } catch (e) {
+      return UserLookup(LookupStatus.error, clean, friendErrorMessage(e));
+    } finally {
+      _searching = false;
+      _notify();
+    }
+  }
 
   /// Sends a friend request by username. Ignored while one is in progress.
   Future<ActionResult> sendRequest(String username) async {

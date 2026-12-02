@@ -201,9 +201,9 @@ class _TodayHeader extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.xl,
+            AppSpacing.md,
+            AppSpacing.xl,
             AppSpacing.lg,
-            AppSpacing.xl,
-            AppSpacing.xl,
           ),
           child: _Column(
             child: Column(
@@ -226,17 +226,17 @@ class _TodayHeader extends StatelessWidget {
                   ),
                 ),
                 if (total > 0) ...[
-                  const SizedBox(height: AppSpacing.xl),
+                  const SizedBox(height: AppSpacing.md),
                   Center(
                     child: ProgressRing(
                       done: done,
                       total: total,
-                      size: wide ? 220 : 188,
-                      strokeWidth: 16,
+                      size: wide ? 150 : 132,
+                      strokeWidth: 12,
                       onPanel: true,
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.lg),
+                  const SizedBox(height: AppSpacing.md),
                   Center(
                     child: Text(
                       _line,

@@ -114,9 +114,9 @@ class _ProfileHeader extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.xl,
+            AppSpacing.md,
+            AppSpacing.xl,
             AppSpacing.lg,
-            AppSpacing.xl,
-            AppSpacing.xl,
           ),
           child: Center(
             child: ConstrainedBox(
@@ -134,7 +134,7 @@ class _ProfileHeader extends StatelessWidget {
                     ),
                   ),
                   if (p != null) ...[
-                    const SizedBox(height: AppSpacing.xl),
+                    const SizedBox(height: AppSpacing.md),
                     Row(
                       children: [
                         // White ring lifts the avatar off the blue panel.
@@ -144,7 +144,7 @@ class _ProfileHeader extends StatelessWidget {
                             shape: BoxShape.circle,
                             color: brand.onPanel,
                           ),
-                          child: InitialsAvatar(name: p.name, size: 72),
+                          child: InitialsAvatar(name: p.name, size: 60),
                         ),
                         const SizedBox(width: AppSpacing.lg),
                         Expanded(

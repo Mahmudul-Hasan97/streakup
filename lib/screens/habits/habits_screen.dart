@@ -5,6 +5,7 @@ import '../../models/habit.dart';
 import '../../providers/habit_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/gradient_header.dart';
 import '../../widgets/habit_style.dart';
 import '../../widgets/state_views.dart';
 import '../../widgets/streak_chip.dart';
@@ -86,27 +87,7 @@ class HabitsScreen extends StatelessWidget {
       );
     }
 
-    final brand = StreakUpBrand.of(context);
     return Scaffold(
-      // Same blue scoreboard panel as the Today, Friends and Profile tabs.
-      appBar: AppBar(
-        toolbarHeight: 72,
-        backgroundColor: Colors.transparent,
-        foregroundColor: brand.onPanel,
-        titleTextStyle: theme.textTheme.headlineSmall?.copyWith(
-          color: brand.onPanel,
-        ),
-        clipBehavior: Clip.antiAlias,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            bottom: Radius.circular(AppRadius.xl),
-          ),
-        ),
-        flexibleSpace: DecoratedBox(
-          decoration: BoxDecoration(gradient: brand.panelGradient),
-        ),
-        title: Text(active.isEmpty ? 'Habits' : 'Habits · ${active.length}'),
-      ),
       floatingActionButton: hasAny
           ? FloatingActionButton.extended(
               onPressed: () => openHabitForm(context),
@@ -119,6 +100,8 @@ class HabitsScreen extends StatelessWidget {
           : null,
       body: Column(
         children: [
+          // Same blue scoreboard panel as the Today, Friends and Profile tabs.
+          _HabitsHeader(activeCount: active.length),
           OfflineBanner(visible: habits.isOffline),
           if (habits.lateError != null)
             Padding(
@@ -130,6 +113,64 @@ class HabitsScreen extends StatelessWidget {
             ),
           Expanded(child: body),
         ],
+      ),
+    );
+  }
+}
+
+/// Blue gradient header: full width, title + one muted line, content
+/// centred to the same 560 px column as the other tabs.
+class _HabitsHeader extends StatelessWidget {
+  const _HabitsHeader({required this.activeCount});
+
+  final int activeCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final brand = StreakUpBrand.of(context);
+
+    return GradientHeader(
+      borderRadius: const BorderRadius.vertical(
+        bottom: Radius.circular(AppRadius.xl),
+      ),
+      padding: EdgeInsets.zero,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.md,
+            AppSpacing.xl,
+            AppSpacing.lg,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      activeCount == 0 ? 'Habits' : 'Habits · $activeCount',
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: brand.onPanel,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Tap a habit to see its streak and history',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: brand.onPanelMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
