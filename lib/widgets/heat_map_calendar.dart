@@ -29,17 +29,18 @@ class HeatMapCalendar extends StatelessWidget {
   final DateTime start;
   final DateTime today;
 
-  static const double _gap = 3;
+  static const double _gap = 4;
   static const double _dayLabelWidth = 28;
-  static const double _monthLabelHeight = 18;
-  static const double _maxCell = 22;
+  static const double _monthLabelHeight = 22;
+  static const double _maxCell = 24;
 
   @override
   Widget build(BuildContext context) {
     final created = habit.createdAt;
     // Days before the habit existed are hidden, not "missed".
-    final firstDay =
-        created != null && dateOnly(created).isAfter(start) ? created : start;
+    final firstDay = created != null && dateOnly(created).isAfter(start)
+        ? created
+        : start;
     final firstMonday = weekStart(start);
     final columns = weekColumns(start, today);
 
@@ -92,7 +93,7 @@ class HeatMapCalendar extends StatelessWidget {
     int columns,
     double step,
   ) {
-    final style = Theme.of(context).textTheme.labelSmall;
+    final style = _labelStyle(context);
     final labels = <Widget>[];
     var lastLeft = -100.0;
     for (var c = 0; c < columns; c++) {
@@ -101,12 +102,18 @@ class HeatMapCalendar extends StatelessWidget {
       final String? label = c == 0
           ? monthShort[sunday.month - 1]
           : (sunday.month != monday.month || monday.day == 1)
-              ? monthShort[sunday.month - 1]
-              : null;
+          ? monthShort[sunday.month - 1]
+          : null;
       final left = _dayLabelWidth + c * step;
       if (label == null || left - lastLeft < 30) continue; // avoid overlap
       lastLeft = left;
-      labels.add(Positioned(left: left, top: 0, child: Text(label, style: style)));
+      labels.add(
+        Positioned(
+          left: left,
+          top: 0,
+          child: Text(label, style: style),
+        ),
+      );
     }
     return SizedBox(
       height: _monthLabelHeight,
@@ -117,7 +124,7 @@ class HeatMapCalendar extends StatelessWidget {
 
   /// "M", "W", "F" next to rows 1, 3 and 5.
   Widget _dayLabels(BuildContext context, double cell) {
-    final style = Theme.of(context).textTheme.labelSmall;
+    final style = _labelStyle(context);
     return SizedBox(
       width: _dayLabelWidth,
       child: Column(
@@ -134,6 +141,15 @@ class HeatMapCalendar extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+
+  /// Small muted text for month and weekday labels.
+  TextStyle? _labelStyle(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.textTheme.bodySmall?.copyWith(
+      fontWeight: FontWeight.w600,
+      color: theme.colorScheme.onSurfaceVariant,
     );
   }
 
@@ -164,12 +180,12 @@ class HeatMapCalendar extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           color: style.fill,
-          borderRadius: BorderRadius.circular(size * 0.25),
+          borderRadius: BorderRadius.circular(size * 0.3),
           border: isToday
-              ? Border.all(color: colors.onSurface, width: 1.5)
+              ? Border.all(color: colors.onSurface, width: 2)
               : style.border == null
-                  ? null
-                  : Border.all(color: style.border!),
+              ? null
+              : Border.all(color: style.border!),
         ),
       ),
     );
@@ -235,26 +251,30 @@ class HeatMapLegend extends StatelessWidget {
     ];
     return Wrap(
       spacing: AppSpacing.lg,
-      runSpacing: AppSpacing.xs,
+      runSpacing: AppSpacing.sm,
       children: [
         for (final (state, label) in items)
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Builder(builder: (context) {
-                final s = heatDayStyle(state, color, theme.colorScheme);
-                return Container(
-                  width: 12,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    color: s.fill,
-                    borderRadius: BorderRadius.circular(3),
-                    border: s.border == null ? null : Border.all(color: s.border!),
-                  ),
-                );
-              }),
-              const SizedBox(width: AppSpacing.xs),
-              Text(label, style: theme.textTheme.labelSmall),
+              Builder(
+                builder: (context) {
+                  final s = heatDayStyle(state, color, theme.colorScheme);
+                  return Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: s.fill,
+                      borderRadius: BorderRadius.circular(4),
+                      border: s.border == null
+                          ? null
+                          : Border.all(color: s.border!),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(width: AppSpacing.xs + 2),
+              Text(label, style: theme.textTheme.bodySmall),
             ],
           ),
       ],

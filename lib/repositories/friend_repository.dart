@@ -16,8 +16,8 @@ class FriendRepository {
 
   final FirebaseFirestore _db;
 
-  /// Lists never load more than this many documents.
-  static const int listLimit = 100;
+  /// Lists load this many documents at a time ("Load more" adds another page).
+  static const int pageSize = 30;
 
   CollectionReference<Map<String, dynamic>> get _users =>
       _db.collection('users');
@@ -30,10 +30,11 @@ class FriendRepository {
 
   /// All my friendships (pending and accepted).
   /// Security rules require the arrayContains filter.
-  Stream<List<Friendship>> friendshipsStream(String myUid) {
+  Stream<List<Friendship>> friendshipsStream(String myUid,
+      {int limit = pageSize}) {
     return _friendships
         .where('userIds', arrayContains: myUid)
-        .limit(listLimit)
+        .limit(limit)
         .snapshots()
         .map((snap) => snap.docs.map(Friendship.fromDoc).toList());
   }
@@ -49,12 +50,12 @@ class FriendRepository {
   }
 
   /// Cheers I received, newest first.
-  Stream<List<Cheer>> cheersStream(String myUid) {
+  Stream<List<Cheer>> cheersStream(String myUid, {int limit = pageSize}) {
     return _users
         .doc(myUid)
         .collection('cheers')
         .orderBy('createdAt', descending: true)
-        .limit(listLimit)
+        .limit(limit)
         .snapshots()
         .map((snap) => snap.docs.map(Cheer.fromDoc).toList());
   }
@@ -67,6 +68,11 @@ class FriendRepository {
     final uid = doc.data()?['userId'];
     return uid is String && uid.isNotEmpty ? uid : null;
   }
+
+  /// Exact-match username lookup for the "Add a friend" search.
+  /// Reads only /usernames/{username} (rules do not allow listing it or
+  /// reading a non-friend's profile). Returns the owner's uid, or null.
+  Future<String?> lookupUsername(String username) => findUserId(username);
 
   /// Sends a friend request to [username].
   /// Runs in a transaction so two people sending at the same moment cannot

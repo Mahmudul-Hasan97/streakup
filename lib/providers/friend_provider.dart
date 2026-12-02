@@ -8,6 +8,9 @@ import '../models/friendship.dart';
 import '../repositories/friend_repository.dart';
 import '../utils/friend_errors.dart';
 import '../utils/leaderboard_utils.dart';
+import '../utils/network_errors.dart';
+import '../utils/validators.dart';
+import '../utils/write_utils.dart';
 
 /// Result of a write action, so the screen can show a SnackBar.
 class ActionResult {
@@ -15,6 +18,26 @@ class ActionResult {
   final String message;
   const ActionResult.ok(this.message) : success = true;
   const ActionResult.error(this.message) : success = false;
+}
+
+/// Outcome of searching a username in "Add a friend".
+enum LookupStatus {
+  found, // exists, a request can be sent
+  notFound,
+  isSelf,
+  alreadyFriends,
+  requestSent, // I already sent a request
+  error, // invalid input or network problem, see message
+}
+
+class UserLookup {
+  final LookupStatus status;
+  final String username; // lowercase, without "@"
+  final String message; // only used for LookupStatus.error
+  const UserLookup(this.status, this.username, [this.message = '']);
+
+  /// True when "Send request" should be enabled.
+  bool get canSend => status == LookupStatus.found;
 }
 
 /// Friend requests, friends list, weekly leaderboard and cheers.
@@ -48,17 +71,28 @@ class FriendProvider extends ChangeNotifier {
   bool _friendshipsLoaded = false;
   bool _cheersLoaded = false;
   String? _loadError;
+  bool _isOffline = false; // set by a stream error, cleared by the next snapshot
 
   bool _sending = false;
+  bool _searching = false;
   final Set<String> _busyUids = {}; // uids with a write in progress
+  int _friendshipLimit = FriendRepository.pageSize;
+  int _cheerLimit = FriendRepository.pageSize;
+  String? _lateError; // a queued write the server refused later
 
   // ---------- Read-only state for the screen ----------
 
   bool get isLoading => _uid != null && !_friendshipsLoaded;
   String? get loadError => _loadError;
 
+  /// True while a stream reports no connection; the screen shows OfflineBanner.
+  bool get isOffline => _isOffline;
+
   /// True while a friend request is being sent — disable the button.
   bool get isSending => _sending;
+
+  /// True while a username search is running — disable the search button.
+  bool get isSearching => _searching;
 
   /// True while accept / decline / unfriend / cheer runs for [uid].
   bool isBusyWith(String uid) => _busyUids.contains(uid);
@@ -110,10 +144,43 @@ class FriendProvider extends ChangeNotifier {
 
   bool get hasFriends => friendIds.isNotEmpty;
 
-  /// Cheers I received (newest first; at most FriendRepository.listLimit).
+  /// Cheers I received (newest first; one page at a time).
   List<Cheer> get cheers => _cheers;
   bool get cheersLoaded => _cheersLoaded;
-  bool get cheerCountIsCapped => _cheers.length >= FriendRepository.listLimit;
+  bool get cheerCountIsCapped => canLoadMoreCheers;
+
+  /// True when the last page was full, so there may be more.
+  bool get canLoadMoreFriendships => _friendships.length >= _friendshipLimit;
+  bool get canLoadMoreCheers => _cheers.length >= _cheerLimit;
+
+  /// Error from a write that already looked finished (it was queued offline).
+  /// Show it in a dismissible bar and call [clearLateError] on close.
+  String? get lateError => _lateError;
+
+  void clearLateError() {
+    if (_lateError == null) return;
+    _lateError = null;
+    _notify();
+  }
+
+  /// "Load more" for friends and requests (+30). A second tap before the new
+  /// page arrives is ignored.
+  void loadMoreFriendships() {
+    final uid = _uid;
+    if (uid == null || !canLoadMoreFriendships) return;
+    _friendshipLimit += FriendRepository.pageSize;
+    _friendshipsSub?.cancel();
+    _listenFriendships(uid);
+  }
+
+  /// "Load more" for cheers (+30).
+  void loadMoreCheers() {
+    final uid = _uid;
+    if (uid == null || !canLoadMoreCheers) return;
+    _cheerLimit += FriendRepository.pageSize;
+    _cheersSub?.cancel();
+    _listenCheers(uid);
+  }
 
   // ---------- Session ----------
 
@@ -134,30 +201,42 @@ class FriendProvider extends ChangeNotifier {
   }
 
   void _startListening(String uid) {
-    _friendshipsSub = _repo.friendshipsStream(uid).listen(
+    _listenFriendships(uid);
+    _listenCheers(uid);
+  }
+
+  void _listenFriendships(String uid) {
+    _friendshipsSub =
+        _repo.friendshipsStream(uid, limit: _friendshipLimit).listen(
       (friendships) {
         _friendships = friendships;
         _friendshipsLoaded = true;
         _loadError = null;
+        _isOffline = false;
         _syncProfileStreams();
         _notify();
       },
       onError: (Object e) {
         _friendshipsLoaded = true;
         _loadError = friendErrorMessage(e);
+        if (isOfflineError(e)) _isOffline = true;
         _notify();
       },
     );
+  }
 
-    _cheersSub = _repo.cheersStream(uid).listen(
+  void _listenCheers(String uid) {
+    _cheersSub = _repo.cheersStream(uid, limit: _cheerLimit).listen(
       (cheers) {
         _cheers = cheers;
         _cheersLoaded = true;
+        _isOffline = false;
         _notify();
       },
       onError: (Object e) {
         // The cheer count is optional; do not block the whole screen.
         _cheersLoaded = true;
+        if (isOfflineError(e)) _isOffline = true;
         _notify();
       },
     );
@@ -187,6 +266,7 @@ class FriendProvider extends ChangeNotifier {
         onError: (Object e) {
           // Missing or no longer allowed (e.g. just unfriended).
           _profiles[uid] = null;
+          if (isOfflineError(e)) _isOffline = true;
           _notify();
         },
       );
@@ -212,11 +292,58 @@ class FriendProvider extends ChangeNotifier {
     _friendshipsLoaded = false;
     _cheersLoaded = false;
     _loadError = null;
+    _isOffline = false;
     _sending = false;
+    _searching = false;
     _busyUids.clear();
+    _friendshipLimit = FriendRepository.pageSize;
+    _cheerLimit = FriendRepository.pageSize;
+    _lateError = null;
   }
 
   // ---------- Actions ----------
+
+  /// Looks up one username (exact match) and says what the UI may offer.
+  /// Never throws: problems come back as [LookupStatus.error].
+  Future<UserLookup> lookupUsername(String input) async {
+    final clean = normalizeUsername(input.replaceFirst('@', ''));
+    final invalid = validateUsername(clean);
+    if (invalid != null) return UserLookup(LookupStatus.error, clean, invalid);
+    if (_searching) {
+      return UserLookup(LookupStatus.error, clean, 'Please wait...');
+    }
+    final myUid = _uid;
+    if (myUid == null) {
+      return UserLookup(LookupStatus.error, clean, 'You are signed out.');
+    }
+    if (clean == _me?.username) return UserLookup(LookupStatus.isSelf, clean);
+
+    _searching = true;
+    _notify();
+    try {
+      final targetUid = await _repo.lookupUsername(clean);
+      if (_uid != myUid) {
+        return UserLookup(LookupStatus.error, clean, 'You are signed out.');
+      }
+      if (targetUid == null) return UserLookup(LookupStatus.notFound, clean);
+      if (targetUid == myUid) return UserLookup(LookupStatus.isSelf, clean);
+      _knownUsernames[targetUid] = clean;
+      for (final f in _friendships) {
+        if (f.otherUserId(myUid) != targetUid) continue;
+        if (f.isAccepted) return UserLookup(LookupStatus.alreadyFriends, clean);
+        if (f.isPending && f.requestedBy == myUid) {
+          return UserLookup(LookupStatus.requestSent, clean);
+        }
+      }
+      // Includes "they already asked me": sending then auto-accepts.
+      return UserLookup(LookupStatus.found, clean);
+    } catch (e) {
+      return UserLookup(LookupStatus.error, clean, friendErrorMessage(e));
+    } finally {
+      _searching = false;
+      _notify();
+    }
+  }
 
   /// Sends a friend request by username. Ignored while one is in progress.
   Future<ActionResult> sendRequest(String username) async {
@@ -289,7 +416,12 @@ class FriendProvider extends ChangeNotifier {
     _busyUids.add(otherUid);
     _notify();
     try {
-      await action(uid);
+      // Offline the write is queued locally: do not wait for the server.
+      await settleWrite(action(uid), onLateError: (e) {
+        if (_uid != uid) return; // logged out meanwhile
+        _lateError = friendErrorMessage(e);
+        _notify();
+      });
       return ActionResult.ok(successMessage);
     } catch (e) {
       return ActionResult.error(friendErrorMessage(e));

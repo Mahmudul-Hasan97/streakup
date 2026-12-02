@@ -10,8 +10,8 @@ class HabitRepository {
 
   final FirebaseFirestore _db;
 
-  /// Safety cap for the habits stream (a person rarely has this many).
-  static const int maxHabits = 100;
+  /// Habits are loaded this many at a time ("Load more" adds another page).
+  static const int pageSize = 30;
 
   /// Logs are deleted in batches of this size (Firestore allows 500 writes
   /// per batch; 400 leaves room to spare).
@@ -20,12 +20,12 @@ class HabitRepository {
   CollectionReference<Map<String, dynamic>> _habits(String uid) =>
       _db.collection('users').doc(uid).collection('habits');
 
-  /// Live list of all the user's habits (archived ones included),
-  /// oldest first.
-  Stream<List<Habit>> habitsStream(String uid) {
+  /// Live list of the user's habits (archived ones included), oldest first,
+  /// at most [limit] of them.
+  Stream<List<Habit>> habitsStream(String uid, {int limit = pageSize}) {
     return _habits(uid)
         .orderBy('createdAt')
-        .limit(maxHabits)
+        .limit(limit)
         .snapshots()
         .map((snap) => snap.docs.map(Habit.fromDoc).toList());
   }
