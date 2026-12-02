@@ -173,6 +173,47 @@ class OfflineBanner extends StatelessWidget {
   }
 }
 
+/// Small error bar with a close button, for errors that arrive after a
+/// screen already moved on (for example a queued write the server refused).
+class DismissibleError extends StatelessWidget {
+  const DismissibleError({
+    super.key,
+    required this.message,
+    required this.onClose,
+  });
+
+  final String message;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg, AppSpacing.xs, AppSpacing.xs, AppSpacing.xs),
+      decoration: BoxDecoration(
+        color: colors.errorContainer,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline, color: colors.onErrorContainer, size: 20),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text(message,
+                style: TextStyle(color: colors.onErrorContainer)),
+          ),
+          IconButton(
+            tooltip: 'Dismiss',
+            onPressed: onClose,
+            icon: Icon(Icons.close, color: colors.onErrorContainer),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Shared layout for EmptyState and ErrorView: badge, title, message, action.
 /// Scrolls if the screen is very short, and keeps text at a readable width.
 class _MessageLayout extends StatelessWidget {

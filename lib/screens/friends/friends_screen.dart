@@ -6,6 +6,7 @@ import '../../providers/friend_provider.dart';
 import '../../utils/leaderboard_utils.dart';
 import '../../utils/validators.dart';
 import '../../widgets/cheer_bottom_sheet.dart';
+import '../../widgets/state_views.dart';
 
 /// Friends tab: find people, answer requests, weekly leaderboard,
 /// friends list and cheers. All data comes from FriendProvider.
@@ -113,6 +114,13 @@ class _FriendsScreenState extends State<FriendsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (friends.lateError != null) ...[
+                  DismissibleError(
+                    message: friends.lateError!,
+                    onClose: friends.clearLateError,
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 _buildSearchCard(friends),
                 const SizedBox(height: 16),
                 _CheerSummary(friends: friends),
@@ -130,6 +138,14 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   for (final request in friends.outgoingRequests)
                     _OutgoingRequestTile(request: request),
                 ],
+                if (friends.canLoadMoreFriendships)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: OutlinedButton(
+                      onPressed: friends.loadMoreFriendships,
+                      child: const Text('Load more friends & requests'),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -310,6 +326,12 @@ class _CheerSummary extends StatelessWidget {
               : 'You received $label cheers',
         ),
         subtitle: Text('Latest: $latest'),
+        trailing: friends.canLoadMoreCheers
+            ? TextButton(
+                onPressed: friends.loadMoreCheers,
+                child: const Text('Load more'),
+              )
+            : null,
       ),
     );
   }

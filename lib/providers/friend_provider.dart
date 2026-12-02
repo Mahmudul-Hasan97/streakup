@@ -8,6 +8,7 @@ import '../models/friendship.dart';
 import '../repositories/friend_repository.dart';
 import '../utils/friend_errors.dart';
 import '../utils/leaderboard_utils.dart';
+import '../utils/write_utils.dart';
 
 /// Result of a write action, so the screen can show a SnackBar.
 class ActionResult {
@@ -51,6 +52,9 @@ class FriendProvider extends ChangeNotifier {
 
   bool _sending = false;
   final Set<String> _busyUids = {}; // uids with a write in progress
+  int _friendshipLimit = FriendRepository.pageSize;
+  int _cheerLimit = FriendRepository.pageSize;
+  String? _lateError; // a queued write the server refused later
 
   // ---------- Read-only state for the screen ----------
 
@@ -110,10 +114,43 @@ class FriendProvider extends ChangeNotifier {
 
   bool get hasFriends => friendIds.isNotEmpty;
 
-  /// Cheers I received (newest first; at most FriendRepository.listLimit).
+  /// Cheers I received (newest first; one page at a time).
   List<Cheer> get cheers => _cheers;
   bool get cheersLoaded => _cheersLoaded;
-  bool get cheerCountIsCapped => _cheers.length >= FriendRepository.listLimit;
+  bool get cheerCountIsCapped => canLoadMoreCheers;
+
+  /// True when the last page was full, so there may be more.
+  bool get canLoadMoreFriendships => _friendships.length >= _friendshipLimit;
+  bool get canLoadMoreCheers => _cheers.length >= _cheerLimit;
+
+  /// Error from a write that already looked finished (it was queued offline).
+  /// Show it in a dismissible bar and call [clearLateError] on close.
+  String? get lateError => _lateError;
+
+  void clearLateError() {
+    if (_lateError == null) return;
+    _lateError = null;
+    _notify();
+  }
+
+  /// "Load more" for friends and requests (+30). A second tap before the new
+  /// page arrives is ignored.
+  void loadMoreFriendships() {
+    final uid = _uid;
+    if (uid == null || !canLoadMoreFriendships) return;
+    _friendshipLimit += FriendRepository.pageSize;
+    _friendshipsSub?.cancel();
+    _listenFriendships(uid);
+  }
+
+  /// "Load more" for cheers (+30).
+  void loadMoreCheers() {
+    final uid = _uid;
+    if (uid == null || !canLoadMoreCheers) return;
+    _cheerLimit += FriendRepository.pageSize;
+    _cheersSub?.cancel();
+    _listenCheers(uid);
+  }
 
   // ---------- Session ----------
 
@@ -134,7 +171,13 @@ class FriendProvider extends ChangeNotifier {
   }
 
   void _startListening(String uid) {
-    _friendshipsSub = _repo.friendshipsStream(uid).listen(
+    _listenFriendships(uid);
+    _listenCheers(uid);
+  }
+
+  void _listenFriendships(String uid) {
+    _friendshipsSub =
+        _repo.friendshipsStream(uid, limit: _friendshipLimit).listen(
       (friendships) {
         _friendships = friendships;
         _friendshipsLoaded = true;
@@ -148,8 +191,10 @@ class FriendProvider extends ChangeNotifier {
         _notify();
       },
     );
+  }
 
-    _cheersSub = _repo.cheersStream(uid).listen(
+  void _listenCheers(String uid) {
+    _cheersSub = _repo.cheersStream(uid, limit: _cheerLimit).listen(
       (cheers) {
         _cheers = cheers;
         _cheersLoaded = true;
@@ -214,6 +259,9 @@ class FriendProvider extends ChangeNotifier {
     _loadError = null;
     _sending = false;
     _busyUids.clear();
+    _friendshipLimit = FriendRepository.pageSize;
+    _cheerLimit = FriendRepository.pageSize;
+    _lateError = null;
   }
 
   // ---------- Actions ----------
@@ -289,7 +337,12 @@ class FriendProvider extends ChangeNotifier {
     _busyUids.add(otherUid);
     _notify();
     try {
-      await action(uid);
+      // Offline the write is queued locally: do not wait for the server.
+      await settleWrite(action(uid), onLateError: (e) {
+        if (_uid != uid) return; // logged out meanwhile
+        _lateError = friendErrorMessage(e);
+        _notify();
+      });
       return ActionResult.ok(successMessage);
     } catch (e) {
       return ActionResult.error(friendErrorMessage(e));

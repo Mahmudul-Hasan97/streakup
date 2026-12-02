@@ -55,6 +55,14 @@ class HabitsScreen extends StatelessWidget {
             const SizedBox(height: AppSpacing.sm),
           ],
           if (archived.isNotEmpty) _ArchivedSection(habits: archived),
+          if (habits.canLoadMore)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: OutlinedButton(
+                onPressed: habits.loadMore,
+                child: const Text('Load more'),
+              ),
+            ),
         ],
       );
     }
@@ -71,6 +79,14 @@ class HabitsScreen extends StatelessWidget {
       body: Column(
         children: [
           OfflineBanner(visible: habits.isOffline),
+          if (habits.lateError != null)
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: DismissibleError(
+                message: habits.lateError!,
+                onClose: habits.clearLateError,
+              ),
+            ),
           Expanded(child: body),
         ],
       ),

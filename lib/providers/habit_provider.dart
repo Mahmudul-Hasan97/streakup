@@ -7,6 +7,7 @@ import '../repositories/habit_repository.dart';
 import '../utils/data_errors.dart';
 import '../utils/network_errors.dart';
 import '../utils/validators.dart';
+import '../utils/write_utils.dart';
 
 /// Habits stream, create / edit / archive / delete, and today's due list.
 /// Registered with `ChangeNotifierProxyProvider<AuthProvider, HabitProvider>`,
@@ -25,11 +26,20 @@ class HabitProvider extends ChangeNotifier {
   bool _creating = false;
   final Set<String> _savingIds = {}; // habits with a write in progress
   bool _disposed = false;
+  int _limit = HabitRepository.pageSize; // how many habits the stream loads
+  String? _lateError; // a queued write the server refused later
 
   // ---------- Read state ----------
 
   bool get isLoading => _loading;
   String? get errorMessage => _errorMessage;
+
+  /// Error from a write that already looked finished (it was queued offline).
+  /// Show it in a dismissible bar and call [clearLateError] on close.
+  String? get lateError => _lateError;
+
+  /// True when the last page was full, so there may be more habits.
+  bool get canLoadMore => _habits.length >= _limit;
   bool get isOffline => _isOffline;
 
   /// Habits that are not archived.
@@ -76,11 +86,21 @@ class HabitProvider extends ChangeNotifier {
     _notify();
   }
 
+  /// "Load more": 30 more habits. A second tap before the new page arrives
+  /// is ignored (canLoadMore is false until then).
+  void loadMore() {
+    final uid = _uid;
+    if (uid == null || !canLoadMore) return;
+    _limit += HabitRepository.pageSize;
+    _listen(uid);
+    _notify();
+  }
+
   void _listen(String uid) {
     _sub?.cancel();
     _loading = true;
     _errorMessage = null;
-    _sub = _repo.habitsStream(uid).listen(
+    _sub = _repo.habitsStream(uid, limit: _limit).listen(
       (habits) {
         _habits = habits;
         _loading = false;
@@ -118,16 +138,19 @@ class HabitProvider extends ChangeNotifier {
     _errorMessage = null;
     _notify();
     try {
-      await _repo.createHabit(
-        uid,
-        Habit(
-          id: '', // Firestore picks the ID
-          name: name.trim(),
-          icon: icon,
-          colorHex: colorHex,
-          scheduleDays: days,
-          dailyTarget: dailyTarget,
+      await settleWrite(
+        _repo.createHabit(
+          uid,
+          Habit(
+            id: '', // Firestore picks the ID
+            name: name.trim(),
+            icon: icon,
+            colorHex: colorHex,
+            scheduleDays: days,
+            dailyTarget: dailyTarget,
+          ),
         ),
+        onLateError: (e) => _showLateError(uid, e),
       );
       return true;
     } catch (e) {
@@ -152,6 +175,7 @@ class HabitProvider extends ChangeNotifier {
     final days = normalizeScheduleDays(scheduleDays);
     final error = _validate(name, icon, colorHex, days, dailyTarget);
     if (error != null) return Future.value(_fail(error));
+    if (habitById(habitId) == null) return Future.value(_fail(msgHabitMissing));
 
     return _runFor(
       habitId,
@@ -169,17 +193,31 @@ class HabitProvider extends ChangeNotifier {
 
   /// Archive (hide, keep history) or unarchive.
   Future<bool> setArchived(String habitId, bool archived) {
+    if (habitById(habitId) == null) return Future.value(_fail(msgHabitMissing));
     return _runFor(habitId, (uid) => _repo.setArchived(uid, habitId, archived));
   }
 
   /// Deletes the habit and all its logs. Ask for confirmation in the UI first.
   Future<bool> deleteHabit(String habitId) {
+    if (habitById(habitId) == null) return Future.value(_fail(msgHabitMissing));
     return _runFor(habitId, (uid) => _repo.deleteHabit(uid, habitId));
   }
 
   void clearError() {
     if (_errorMessage == null) return;
     _errorMessage = null;
+    _notify();
+  }
+
+  void clearLateError() {
+    if (_lateError == null) return;
+    _lateError = null;
+    _notify();
+  }
+
+  void _showLateError(String uid, Object e) {
+    if (_uid != uid) return; // logged out meanwhile
+    _lateError = dataErrorMessage(e);
     _notify();
   }
 
@@ -196,7 +234,10 @@ class HabitProvider extends ChangeNotifier {
     _errorMessage = null;
     _notify();
     try {
-      await action(uid);
+      await settleWrite(
+        action(uid),
+        onLateError: (e) => _showLateError(uid, e),
+      );
       return true;
     } catch (e) {
       if (_uid == uid) _setError(e); // ignore errors after logout
@@ -241,6 +282,8 @@ class HabitProvider extends ChangeNotifier {
     _sub = null;
     _uid = null;
     _habits = [];
+    _limit = HabitRepository.pageSize;
+    _lateError = null;
     _loading = false;
     _errorMessage = null;
     _isOffline = false;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -25,10 +27,17 @@ class TodayScreen extends StatefulWidget {
 
 class _TodayScreenState extends State<TodayScreen> {
   late final AppLifecycleListener _lifecycle;
+  Timer? _dayTimer;
 
   @override
   void initState() {
     super.initState();
+    // Re-check the date about once a minute, so the list is right after
+    // midnight even if the app stayed open.
+    _dayTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => context.read<CheckInProvider>().refreshDay(),
+    );
     // Back in the foreground (maybe after midnight): re-check what "today" is.
     _lifecycle = AppLifecycleListener(
       onResume: () => context.read<CheckInProvider>().refreshDay(),
@@ -37,6 +46,7 @@ class _TodayScreenState extends State<TodayScreen> {
 
   @override
   void dispose() {
+    _dayTimer?.cancel();
     _lifecycle.dispose();
     super.dispose();
   }
