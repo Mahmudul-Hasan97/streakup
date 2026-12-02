@@ -74,3 +74,42 @@ class HabitIconBadge extends StatelessWidget {
     );
   }
 }
+
+/// Colour for the habit's icon on a tinted background. The palette is dark,
+/// so on the dark theme the icon is lifted towards white to stay readable.
+Color habitAccentOn(Color habit, Brightness brightness) =>
+    brightness == Brightness.dark
+    ? Color.lerp(habit, Colors.white, 0.55)!
+    : habit;
+
+/// Soft wash of the habit's colour, for icon circles and selected states.
+Color habitTint(Color habit, Brightness brightness) =>
+    habit.withValues(alpha: brightness == Brightness.dark ? 0.30 : 0.13);
+
+/// Circle tinted with the habit's colour, holding its icon in that colour.
+/// Used on Today cards, the Habits list and the form preview.
+class HabitIconCircle extends StatelessWidget {
+  const HabitIconCircle({super.key, required this.habit, this.size = 48});
+
+  final Habit habit;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final color = habitColor(habit.colorHex);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: habitTint(color, brightness),
+        shape: BoxShape.circle,
+      ),
+      child: Icon(
+        habitIconData(habit.icon),
+        color: habitAccentOn(color, brightness),
+        size: size * 0.5,
+      ),
+    );
+  }
+}

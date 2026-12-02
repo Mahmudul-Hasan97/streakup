@@ -6,8 +6,10 @@ import '../../providers/check_in_provider.dart';
 import '../../providers/habit_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/habit_format.dart';
+import '../../widgets/app_card.dart';
 import '../../widgets/habit_style.dart';
 import '../../widgets/heat_map_calendar.dart';
+import '../../widgets/stat_tile.dart';
 import '../../widgets/state_views.dart';
 import 'habit_actions.dart';
 
@@ -58,7 +60,8 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
             : EmptyState(
                 icon: Icons.search_off,
                 title: 'Habit not found',
-                message: 'This habit no longer exists. '
+                message:
+                    'This habit no longer exists. '
                     'It may have been deleted on another device.',
                 actionLabel: 'Back to habits',
                 onAction: () => Navigator.of(context).pop(),
@@ -67,20 +70,27 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     }
 
     final saving = habits.isSaving(habit.id);
-    final checkInsOffline =
-        context.select<CheckInProvider, bool>((c) => c.isOffline);
+    final checkInsOffline = context.select<CheckInProvider, bool>(
+      (c) => c.isOffline,
+    );
+    final color = habitColor(habit.colorHex);
     return Scaffold(
+      // The app bar shares the hero's colour so they read as one block.
       appBar: AppBar(
-        title: Text(habit.name, overflow: TextOverflow.ellipsis),
+        backgroundColor: color,
+        foregroundColor: Colors.white,
         actions: [
           IconButton(
             tooltip: 'Edit',
-            onPressed: saving ? null : () => openHabitForm(context, habit: habit),
+            onPressed: saving
+                ? null
+                : () => openHabitForm(context, habit: habit),
             icon: const Icon(Icons.edit_outlined),
           ),
           PopupMenuButton<String>(
             enabled: !saving,
             tooltip: 'More',
+            iconColor: Colors.white,
             onSelected: (value) async {
               if (value == 'archive') {
                 await toggleArchive(context, habit);
@@ -123,65 +133,80 @@ class _Body extends StatelessWidget {
     final loading = checkIns.isHistoryLoading;
 
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
       children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _header(theme),
-                const SizedBox(height: AppSpacing.xl),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StatTile(
-                        label: 'Current streak',
-                        value: daysLabel(stats.currentStreak),
-                        icon: Icons.local_fire_department,
-                        accent: theme.colorScheme.tertiary,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: _StatTile(
-                        label: 'Best streak',
-                        value: daysLabel(stats.bestStreak),
-                        icon: Icons.emoji_events_outlined,
-                        accent: theme.colorScheme.primary,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: _StatTile(
-                        label: 'Completion',
-                        // Rate needs the logs, so wait for them.
-                        value: loading
-                            ? '…'
-                            : percentLabel(stats.completionRate),
-                        icon: Icons.donut_large,
-                        accent: habitColor(habit.colorHex),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xl),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+        _Hero(habit: habit),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.xl,
+            AppSpacing.lg,
+            0,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text('Last 3 months',
-                            style: theme.textTheme.titleMedium),
-                        const SizedBox(height: AppSpacing.md),
-                        _heatMap(context, checkIns, loading),
+                        Expanded(
+                          child: StatTile(
+                            label: 'Streak',
+                            value: '${stats.currentStreak}',
+                            unit: _days(stats.currentStreak),
+                            icon: Icons.local_fire_department_rounded,
+                            streak: true,
+                            compact: true,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: StatTile(
+                            label: 'Best',
+                            value: '${stats.bestStreak}',
+                            unit: _days(stats.bestStreak),
+                            icon: Icons.emoji_events_outlined,
+                            streak: true,
+                            compact: true,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: StatTile(
+                            label: 'Completion',
+                            // Rate needs the logs, so wait for them.
+                            value: loading
+                                ? '…'
+                                : percentLabel(stats.completionRate),
+                            unit: 'of days',
+                            icon: Icons.donut_large_rounded,
+                            compact: true,
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: AppSpacing.xl),
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      left: AppSpacing.xs,
+                      bottom: AppSpacing.sm,
+                    ),
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        'Last 3 months',
+                        style: theme.textTheme.titleLarge,
+                      ),
+                    ),
+                  ),
+                  AppCard(child: _heatMap(context, checkIns, loading)),
+                ],
+              ),
             ),
           ),
         ),
@@ -189,29 +214,7 @@ class _Body extends StatelessWidget {
     );
   }
 
-  Widget _header(ThemeData theme) {
-    final details = [
-      scheduleLabel(habit.scheduleDays),
-      if (habit.dailyTarget > 1) '${habit.dailyTarget} times a day',
-      if (habit.archived) 'Archived',
-    ].join(' · ');
-    return Row(
-      children: [
-        HabitIconBadge(habit: habit, size: 56),
-        const SizedBox(width: AppSpacing.lg),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(habit.name, style: theme.textTheme.headlineSmall),
-              const SizedBox(height: 2),
-              Text(details, style: theme.textTheme.bodyMedium),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+  static String _days(int n) => n == 1 ? 'day' : 'days';
 
   Widget _heatMap(
     BuildContext context,
@@ -237,6 +240,8 @@ class _Body extends StatelessWidget {
           start: checkIns.historyStart,
           today: DateTime.now(),
         ),
+        const SizedBox(height: AppSpacing.lg),
+        const Divider(),
         const SizedBox(height: AppSpacing.md),
         HeatMapLegend(habit: habit),
       ],
@@ -244,42 +249,102 @@ class _Body extends StatelessWidget {
   }
 }
 
-class _StatTile extends StatelessWidget {
-  const _StatTile({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.accent,
-  });
+/// Hero header in the habit's own colour: big icon, name and schedule.
+class _Hero extends StatelessWidget {
+  const _Hero({required this.habit});
 
-  final String label;
-  final String value;
-  final IconData icon;
-  final Color accent;
+  final Habit habit;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: AppSpacing.lg,
+    final color = habitColor(habit.colorHex);
+    // The palette is dark enough for white text (see habit_style.dart).
+    const onHero = Colors.white;
+    final onHeroMuted = Colors.white.withValues(alpha: 0.86);
+    final details = [
+      scheduleLabel(habit.scheduleDays),
+      if (habit.dailyTarget > 1) '${habit.dailyTarget} times a day',
+    ].join(' · ');
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [color, Color.lerp(color, Colors.black, 0.32)!],
         ),
-        child: Column(
-          children: [
-            Icon(icon, color: accent),
-            const SizedBox(height: AppSpacing.sm),
-            FittedBox(
-              child: Text(value, style: theme.textTheme.titleLarge),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
+        borderRadius: const BorderRadius.vertical(
+          bottom: Radius.circular(AppRadius.xl),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        AppSpacing.sm,
+        AppSpacing.xl,
+        AppSpacing.xl,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Row(
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(habitIconData(habit.icon), color: onHero, size: 36),
+              ),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        habit.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          color: onHero,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      details,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: onHeroMuted,
+                      ),
+                    ),
+                    if (habit.archived) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                        ),
+                        child: Text(
+                          'Archived',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: onHero,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

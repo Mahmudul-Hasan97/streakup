@@ -16,6 +16,7 @@ class StatTile extends StatelessWidget {
     this.unit,
     this.icon,
     this.streak = false,
+    this.compact = false,
   });
 
   final String label;
@@ -24,11 +25,23 @@ class StatTile extends StatelessWidget {
   final IconData? icon;
   final bool streak;
 
+  /// For three tiles in a row on a phone: the label shrinks to fit and the
+  /// unit goes under the number instead of beside it.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final accent = streak ? colors.tertiary : colors.primary;
+    final labelText = Text(
+      label.toUpperCase(),
+      maxLines: 1,
+      overflow: compact ? TextOverflow.visible : TextOverflow.ellipsis,
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: colors.onSurfaceVariant,
+      ),
+    );
 
     return Semantics(
       label: '$label: $value ${unit ?? ''}',
@@ -44,39 +57,62 @@ class StatTile extends StatelessWidget {
                   const SizedBox(width: AppSpacing.xs),
                 ],
                 Expanded(
-                  child: Text(
-                    label.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
+                  child: compact
+                      // Compact: shrink a long label instead of cutting it.
+                      ? FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: labelText,
+                        )
+                      : labelText,
                 ),
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Flexible(
-                  child: Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.displaySmall?.copyWith(
-                      height: 1,
-                      color: streak ? colors.tertiary : colors.onSurface,
+            if (compact)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      style: theme.textTheme.displaySmall?.copyWith(
+                        height: 1,
+                        color: streak ? colors.tertiary : colors.onSurface,
+                      ),
                     ),
                   ),
-                ),
-                if (unit != null) ...[
-                  const SizedBox(width: AppSpacing.xs),
-                  Text(unit!, style: theme.textTheme.bodyMedium),
+                  if (unit != null) ...[
+                    const SizedBox(height: 2),
+                    Text(unit!, style: theme.textTheme.bodyMedium),
+                  ],
                 ],
-              ],
-            ),
+              )
+            else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Flexible(
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.displaySmall?.copyWith(
+                        height: 1,
+                        color: streak ? colors.tertiary : colors.onSurface,
+                      ),
+                    ),
+                  ),
+                  if (unit != null) ...[
+                    const SizedBox(width: AppSpacing.xs),
+                    Text(unit!, style: theme.textTheme.bodyMedium),
+                  ],
+                ],
+              ),
           ],
         ),
       ),

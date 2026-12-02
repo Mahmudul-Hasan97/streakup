@@ -4,9 +4,11 @@ import 'package:provider/provider.dart';
 import '../../models/habit.dart';
 import '../../providers/habit_provider.dart';
 import '../../theme/app_theme.dart';
-import '../../utils/habit_format.dart';
+import '../../widgets/app_card.dart';
 import '../../widgets/habit_style.dart';
 import '../../widgets/state_views.dart';
+import '../../widgets/streak_chip.dart';
+import '../../widgets/weekday_dots.dart';
 import 'habit_actions.dart';
 
 /// Habits tab: all active habits, an "Archived" section, and a button to
@@ -16,6 +18,7 @@ class HabitsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final habits = context.watch<HabitProvider>();
     final active = habits.activeHabits;
     final archived = habits.archivedHabits;
@@ -38,41 +41,62 @@ class HabitsScreen extends StatelessWidget {
       body = ListView(
         // Room at the bottom so the button never covers the last card.
         padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 96),
+          AppSpacing.lg,
+          AppSpacing.sm,
+          AppSpacing.lg,
+          112,
+        ),
         children: [
-          if (active.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-              child: Text(
-                'All your habits are archived. Create a new one or restore '
-                'one below.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium,
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (active.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.xl,
+                      ),
+                      child: Text(
+                        'All your habits are archived. Create a new one or '
+                        'restore one below.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                  for (final habit in active) ...[
+                    _HabitTile(habit: habit, saving: habits.isSaving(habit.id)),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  if (archived.isNotEmpty) _ArchivedSection(habits: archived),
+                  if (habits.canLoadMore)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.md),
+                      child: OutlinedButton(
+                        onPressed: habits.loadMore,
+                        child: const Text('Load more'),
+                      ),
+                    ),
+                ],
               ),
             ),
-          for (final habit in active) ...[
-            _HabitTile(habit: habit, saving: habits.isSaving(habit.id)),
-            const SizedBox(height: AppSpacing.sm),
-          ],
-          if (archived.isNotEmpty) _ArchivedSection(habits: archived),
-          if (habits.canLoadMore)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.sm),
-              child: OutlinedButton(
-                onPressed: habits.loadMore,
-                child: const Text('Load more'),
-              ),
-            ),
+          ),
         ],
       );
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Habits')),
+      appBar: AppBar(
+        title: Text(active.isEmpty ? 'Habits' : 'Habits · ${active.length}'),
+      ),
       floatingActionButton: hasAny
           ? FloatingActionButton.extended(
               onPressed: () => openHabitForm(context),
-              icon: const Icon(Icons.add),
+              extendedPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xl,
+              ),
+              icon: const Icon(Icons.add_rounded, size: 28),
               label: const Text('New habit'),
             )
           : null,
@@ -94,33 +118,111 @@ class HabitsScreen extends StatelessWidget {
   }
 }
 
-class _ArchivedSection extends StatelessWidget {
+/// Collapsible "Archived" group. Closed by default so it stays out of the
+/// way; the habits inside are muted.
+class _ArchivedSection extends StatefulWidget {
   const _ArchivedSection({required this.habits});
 
   final List<Habit> habits;
 
   @override
+  State<_ArchivedSection> createState() => _ArchivedSectionState();
+}
+
+class _ArchivedSectionState extends State<_ArchivedSection> {
+  bool _open = false;
+
+  @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final provider = context.watch<HabitProvider>();
-    return Theme(
-      // No divider lines around the expansion tile.
-      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-      child: ExpansionTile(
-        tilePadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-        title: Text('Archived (${habits.length})'),
-        subtitle: const Text('Hidden from Today. History is kept.'),
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final duration = reduceMotion ? Duration.zero : AppMotion.medium;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final habit in habits) ...[
-            _HabitTile(habit: habit, saving: provider.isSaving(habit.id)),
-            const SizedBox(height: AppSpacing.sm),
-          ],
+          Semantics(
+            button: true,
+            expanded: _open,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              onTap: () => setState(() => _open = !_open),
+              child: Container(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainer,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.inventory_2_outlined,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Archived (${widget.habits.length})',
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          Text(
+                            'Hidden from Today. History is kept.',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    AnimatedRotation(
+                      turns: _open ? 0.5 : 0,
+                      duration: duration,
+                      curve: AppMotion.curve,
+                      child: Icon(
+                        Icons.expand_more_rounded,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: duration,
+            curve: AppMotion.curve,
+            alignment: Alignment.topCenter,
+            child: !_open
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final habit in widget.habits) ...[
+                          _HabitTile(
+                            habit: habit,
+                            saving: provider.isSaving(habit.id),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                        ],
+                      ],
+                    ),
+                  ),
+          ),
         ],
       ),
     );
   }
 }
 
-/// One habit row with a menu for edit / archive / delete.
+/// One habit: icon, name, weekday dots, target, streak and a menu for
+/// edit / archive / delete. Tap for the detail screen.
 class _HabitTile extends StatelessWidget {
   const _HabitTile({required this.habit, required this.saving});
 
@@ -130,67 +232,125 @@ class _HabitTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final details = [
-      scheduleLabel(habit.scheduleDays),
-      if (habit.dailyTarget > 1) '${habit.dailyTarget}× a day',
-    ].join(' · ');
+    final colors = theme.colorScheme;
+    final color = habitColor(habit.colorHex);
 
-    return Opacity(
-      opacity: habit.archived ? 0.7 : 1,
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          contentPadding: const EdgeInsets.fromLTRB(
-              AppSpacing.md, AppSpacing.xs, AppSpacing.xs, AppSpacing.xs),
-          leading: HabitIconBadge(habit: habit),
-          title: Text(habit.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(details),
-          onTap: () => openHabitDetail(context, habit),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (habit.currentStreak > 0 && !habit.archived)
+    final tile = AppCard(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.xs,
+        AppSpacing.md,
+      ),
+      onTap: () => openHabitDetail(context, habit),
+      child: Row(
+        children: [
+          HabitIconCircle(habit: habit),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  '🔥 ${habit.currentStreak}',
-                  style: theme.textTheme.labelLarge
-                      ?.copyWith(color: theme.colorScheme.tertiary),
+                  habit.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium,
                 ),
-              saving
-                  ? const Padding(
-                      padding: EdgeInsets.all(AppSpacing.md),
-                      child: SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                const SizedBox(height: AppSpacing.xs + 2),
+                Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    WeekdayDots(days: habit.scheduleDays, color: color),
+                    if (habit.dailyTarget > 1)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.flag_outlined,
+                            size: 14,
+                            color: colors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 2),
+                          Text(
+                            '${habit.dailyTarget}× a day',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
                       ),
-                    )
-                  : PopupMenuButton<String>(
-                      tooltip: 'Options',
-                      onSelected: (value) {
-                        switch (value) {
-                          case 'edit':
-                            openHabitForm(context, habit: habit);
-                          case 'archive':
-                            toggleArchive(context, habit);
-                          case 'delete':
-                            confirmAndDelete(context, habit);
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                        PopupMenuItem(
-                          value: 'archive',
-                          child:
-                              Text(habit.archived ? 'Unarchive' : 'Archive'),
-                        ),
-                        const PopupMenuItem(
-                            value: 'delete', child: Text('Delete')),
-                      ],
-                    ),
-            ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (!habit.archived && habit.currentStreak > 0) ...[
+            const SizedBox(width: AppSpacing.sm),
+            StreakChip(streak: habit.currentStreak, compact: true),
+          ],
+          saving
+              ? const Padding(
+                  padding: EdgeInsets.all(AppSpacing.md + 2),
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              : _menu(context),
+        ],
+      ),
+    );
+
+    // Archived habits are muted so the active list stays in front.
+    return habit.archived ? Opacity(opacity: 0.72, child: tile) : tile;
+  }
+
+  Widget _menu(BuildContext context) {
+    return PopupMenuButton<String>(
+      tooltip: 'Options',
+      icon: const Icon(Icons.more_vert_rounded),
+      onSelected: (value) {
+        switch (value) {
+          case 'edit':
+            openHabitForm(context, habit: habit);
+          case 'archive':
+            toggleArchive(context, habit);
+          case 'delete':
+            confirmAndDelete(context, habit);
+        }
+      },
+      itemBuilder: (_) => [
+        const PopupMenuItem(
+          value: 'edit',
+          child: ListTile(
+            leading: Icon(Icons.edit_outlined),
+            title: Text('Edit'),
+            contentPadding: EdgeInsets.zero,
           ),
         ),
-      ),
+        PopupMenuItem(
+          value: 'archive',
+          child: ListTile(
+            leading: Icon(
+              habit.archived
+                  ? Icons.unarchive_outlined
+                  : Icons.archive_outlined,
+            ),
+            title: Text(habit.archived ? 'Unarchive' : 'Archive'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'delete',
+          child: ListTile(
+            leading: Icon(Icons.delete_outline),
+            title: Text('Delete'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+      ],
     );
   }
 }
