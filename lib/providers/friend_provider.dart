@@ -1,0 +1,312 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../models/app_user.dart';
+import '../models/cheer.dart';
+import '../models/friendship.dart';
+import '../repositories/friend_repository.dart';
+import '../utils/friend_errors.dart';
+import '../utils/leaderboard_utils.dart';
+
+/// Result of a write action, so the screen can show a SnackBar.
+class ActionResult {
+  final bool success;
+  final String message;
+  const ActionResult.ok(this.message) : success = true;
+  const ActionResult.error(this.message) : success = false;
+}
+
+/// Friend requests, friends list, weekly leaderboard and cheers.
+/// Widgets use this class and never call Firestore directly.
+///
+/// It depends on the signed-in user, so main.dart registers it with a
+/// ChangeNotifierProxyProvider that calls [updateSession]. On logout (uid
+/// becomes null) every stream is cancelled and all state is cleared.
+class FriendProvider extends ChangeNotifier {
+  FriendProvider(this._repo);
+
+  final FriendRepository _repo;
+
+  String? _uid;
+  AppUser? _me;
+  bool _disposed = false;
+
+  StreamSubscription<List<Friendship>>? _friendshipsSub;
+  StreamSubscription<List<Cheer>>? _cheersSub;
+  // One live profile stream per friend / incoming requester.
+  final Map<String, StreamSubscription<AppUser?>> _profileSubs = {};
+
+  List<Friendship> _friendships = [];
+  List<Cheer> _cheers = [];
+  // uid -> profile. A null value means "missing or not readable".
+  final Map<String, AppUser?> _profiles = {};
+  // Usernames I searched this session, to label requests I sent
+  // (security rules do not let me read a pending receiver's profile).
+  final Map<String, String> _knownUsernames = {};
+
+  bool _friendshipsLoaded = false;
+  bool _cheersLoaded = false;
+  String? _loadError;
+
+  bool _sending = false;
+  final Set<String> _busyUids = {}; // uids with a write in progress
+
+  // ---------- Read-only state for the screen ----------
+
+  bool get isLoading => _uid != null && !_friendshipsLoaded;
+  String? get loadError => _loadError;
+
+  /// True while a friend request is being sent — disable the button.
+  bool get isSending => _sending;
+
+  /// True while accept / decline / unfriend / cheer runs for [uid].
+  bool isBusyWith(String uid) => _busyUids.contains(uid);
+
+  /// Requests other people sent me (I can accept or decline).
+  List<Friendship> get incomingRequests => _friendships
+      .where((f) => f.isPending && f.requestedBy != _uid)
+      .toList();
+
+  /// Requests I sent that are still waiting.
+  List<Friendship> get outgoingRequests => _friendships
+      .where((f) => f.isPending && f.requestedBy == _uid)
+      .toList();
+
+  /// uids of my accepted friends.
+  List<String> get friendIds => _friendships
+      .where((f) => f.isAccepted)
+      .map((f) => f.otherUserId(_uid ?? ''))
+      .where((id) => id.isNotEmpty)
+      .toList();
+
+  /// Profile of another user, or null (show "Unknown user").
+  AppUser? profileOf(String uid) => _profiles[uid];
+
+  /// Name to show for [uid]; "Unknown user" if the profile is missing.
+  String nameOf(String uid) {
+    final name = _profiles[uid]?.name;
+    return name == null || name.isEmpty ? AppUser.unknownName : name;
+  }
+
+  /// "@username" if known, else an empty string.
+  String usernameOf(String uid) {
+    final username = _profiles[uid]?.username ?? _knownUsernames[uid] ?? '';
+    return username.isEmpty ? '' : '@$username';
+  }
+
+  /// Me plus my friends, ranked by this week's score.
+  List<LeaderboardEntry> get leaderboard {
+    final me = _me;
+    if (me == null) return const [];
+    final friends = <AppUser>[];
+    for (final id in friendIds) {
+      final profile = _profiles[id];
+      // Friends whose profile is gone cannot be ranked.
+      if (profile != null) friends.add(profile);
+    }
+    return buildLeaderboard(me: me, friends: friends);
+  }
+
+  bool get hasFriends => friendIds.isNotEmpty;
+
+  /// Cheers I received (newest first; at most FriendRepository.listLimit).
+  List<Cheer> get cheers => _cheers;
+  bool get cheersLoaded => _cheersLoaded;
+  bool get cheerCountIsCapped => _cheers.length >= FriendRepository.listLimit;
+
+  // ---------- Session ----------
+
+  /// Called by the ProxyProvider whenever AuthProvider changes.
+  void updateSession(String? uid, AppUser? profile) {
+    if (uid != _uid) {
+      _stopListening();
+      _clearState();
+      _uid = uid;
+      if (uid != null) _startListening(uid);
+    }
+    // Update my own profile (name, weekly score) for the leaderboard.
+    if (_me != profile) {
+      _me = profile;
+      // Never notify during a widget build.
+      scheduleMicrotask(_notify);
+    }
+  }
+
+  void _startListening(String uid) {
+    _friendshipsSub = _repo.friendshipsStream(uid).listen(
+      (friendships) {
+        _friendships = friendships;
+        _friendshipsLoaded = true;
+        _loadError = null;
+        _syncProfileStreams();
+        _notify();
+      },
+      onError: (Object e) {
+        _friendshipsLoaded = true;
+        _loadError = friendErrorMessage(e);
+        _notify();
+      },
+    );
+
+    _cheersSub = _repo.cheersStream(uid).listen(
+      (cheers) {
+        _cheers = cheers;
+        _cheersLoaded = true;
+        _notify();
+      },
+      onError: (Object e) {
+        // The cheer count is optional; do not block the whole screen.
+        _cheersLoaded = true;
+        _notify();
+      },
+    );
+  }
+
+  /// Keeps exactly one profile stream per friend and per incoming requester.
+  /// Streams for people who are no longer friends are cancelled.
+  void _syncProfileStreams() {
+    final wanted = <String>{
+      ...friendIds,
+      ...incomingRequests.map((f) => f.requestedBy),
+    }..remove('');
+
+    for (final uid in _profileSubs.keys.toList()) {
+      if (!wanted.contains(uid)) {
+        _profileSubs.remove(uid)?.cancel();
+        _profiles.remove(uid);
+      }
+    }
+    for (final uid in wanted) {
+      if (_profileSubs.containsKey(uid)) continue;
+      _profileSubs[uid] = _repo.userStream(uid).listen(
+        (profile) {
+          _profiles[uid] = profile;
+          _notify();
+        },
+        onError: (Object e) {
+          // Missing or no longer allowed (e.g. just unfriended).
+          _profiles[uid] = null;
+          _notify();
+        },
+      );
+    }
+  }
+
+  void _stopListening() {
+    _friendshipsSub?.cancel();
+    _friendshipsSub = null;
+    _cheersSub?.cancel();
+    _cheersSub = null;
+    for (final sub in _profileSubs.values) {
+      sub.cancel();
+    }
+    _profileSubs.clear();
+  }
+
+  void _clearState() {
+    _friendships = [];
+    _cheers = [];
+    _profiles.clear();
+    _knownUsernames.clear();
+    _friendshipsLoaded = false;
+    _cheersLoaded = false;
+    _loadError = null;
+    _sending = false;
+    _busyUids.clear();
+  }
+
+  // ---------- Actions ----------
+
+  /// Sends a friend request by username. Ignored while one is in progress.
+  Future<ActionResult> sendRequest(String username) async {
+    final uid = _uid;
+    final me = _me;
+    if (_sending) return const ActionResult.error('Please wait...');
+    if (uid == null || me == null) {
+      return const ActionResult.error('Your profile is not loaded yet.');
+    }
+    _sending = true;
+    _notify();
+    try {
+      final sent = await _repo.sendRequest(
+        myUid: uid,
+        myUsername: me.username,
+        username: username,
+      );
+      _knownUsernames[sent.targetUid] = username.trim().toLowerCase();
+      return sent.result == SendRequestResult.autoAccepted
+          ? const ActionResult.ok('They had already asked you. You are now friends!')
+          : const ActionResult.ok('Friend request sent.');
+    } catch (e) {
+      return ActionResult.error(friendErrorMessage(e));
+    } finally {
+      _sending = false;
+      _notify();
+    }
+  }
+
+  Future<ActionResult> acceptRequest(String otherUid) {
+    return _runFor(otherUid, 'You are now friends.',
+        (uid) => _repo.acceptRequest(uid, otherUid));
+  }
+
+  /// Declines an incoming request or cancels one I sent.
+  Future<ActionResult> declineRequest(String otherUid) {
+    return _runFor(otherUid, 'Request removed.',
+        (uid) => _repo.removeFriendship(uid, otherUid));
+  }
+
+  /// Unfriends: deletes the friendship, so both sides lose access.
+  Future<ActionResult> unfriend(String otherUid) {
+    return _runFor(otherUid, 'Friend removed.',
+        (uid) => _repo.removeFriendship(uid, otherUid));
+  }
+
+  Future<ActionResult> sendCheer(String friendUid, String emoji) {
+    final name = _me?.name ?? '';
+    return _runFor(friendUid, 'Cheer sent!', (uid) {
+      return _repo.sendCheer(
+        fromUid: uid,
+        fromName: name.isEmpty ? AppUser.unknownName : name,
+        toUid: friendUid,
+        emoji: emoji,
+      );
+    });
+  }
+
+  /// Runs a write for one person with a busy flag, so a double tap is ignored.
+  Future<ActionResult> _runFor(
+    String otherUid,
+    String successMessage,
+    Future<void> Function(String myUid) action,
+  ) async {
+    final uid = _uid;
+    if (uid == null) return const ActionResult.error('You are signed out.');
+    if (_busyUids.contains(otherUid)) {
+      return const ActionResult.error('Please wait...');
+    }
+    _busyUids.add(otherUid);
+    _notify();
+    try {
+      await action(uid);
+      return ActionResult.ok(successMessage);
+    } catch (e) {
+      return ActionResult.error(friendErrorMessage(e));
+    } finally {
+      _busyUids.remove(otherUid);
+      _notify();
+    }
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _stopListening();
+    super.dispose();
+  }
+}
