@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import 'primary_button.dart';
 
 // Shared loading / empty / error / offline views.
 // Every screen that reads data should show one of these instead of
@@ -69,16 +70,17 @@ class EmptyState extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final hasAction = actionLabel != null && onAction != null;
     return _MessageLayout(
-      // Highlighter-lime badge: empty is a fresh start, not a problem.
+      // Blue badge: empty is a fresh start, not a problem.
+      // (Green is kept for "done" only.)
       badge: _IconBadge(
         icon: icon,
-        background: colors.secondaryContainer,
-        foreground: colors.onSecondaryContainer,
+        background: colors.primaryContainer,
+        foreground: colors.onPrimaryContainer,
       ),
       title: title,
       message: message,
       action: hasAction
-          ? FilledButton(onPressed: onAction, child: Text(actionLabel!))
+          ? PrimaryButton(label: actionLabel!, onPressed: onAction)
           : null,
     );
   }
@@ -200,8 +202,12 @@ class DismissibleError extends StatelessWidget {
           Icon(Icons.error_outline, color: colors.onErrorContainer, size: 20),
           const SizedBox(width: AppSpacing.md),
           Expanded(
-            child: Text(message,
-                style: TextStyle(color: colors.onErrorContainer)),
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: colors.onErrorContainer,
+              ),
+            ),
           ),
           IconButton(
             tooltip: 'Dismiss',
@@ -279,13 +285,11 @@ class _IconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Circle, same as the Today screen's empty and rest-day badges.
     return Container(
       width: 72,
       height: 72,
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-      ),
+      decoration: BoxDecoration(color: background, shape: BoxShape.circle),
       child: Icon(icon, size: 36, color: foreground),
     );
   }

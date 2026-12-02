@@ -102,9 +102,24 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
             itemBuilder: (_) => [
               PopupMenuItem(
                 value: 'archive',
-                child: Text(habit.archived ? 'Unarchive' : 'Archive'),
+                child: ListTile(
+                  leading: Icon(
+                    habit.archived
+                        ? Icons.unarchive_outlined
+                        : Icons.archive_outlined,
+                  ),
+                  title: Text(habit.archived ? 'Unarchive' : 'Archive'),
+                  contentPadding: EdgeInsets.zero,
+                ),
               ),
-              const PopupMenuItem(value: 'delete', child: Text('Delete')),
+              const PopupMenuItem(
+                value: 'delete',
+                child: ListTile(
+                  leading: Icon(Icons.delete_outline),
+                  title: Text('Delete'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
             ],
           ),
         ],

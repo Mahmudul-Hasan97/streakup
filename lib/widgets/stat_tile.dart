@@ -47,12 +47,19 @@ class StatTile extends StatelessWidget {
       label: '$label: $value ${unit ?? ''}',
       excludeSemantics: true,
       child: AppCard(
+        padding: EdgeInsets.all(compact ? AppSpacing.md : AppSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          // Equal-height tiles in a row keep their numbers on one line.
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
+            if (compact && icon != null) ...[
+              Icon(icon, size: AppIconSize.sm, color: accent),
+              const SizedBox(height: AppSpacing.xs),
+            ],
             Row(
               children: [
-                if (icon != null) ...[
+                if (!compact && icon != null) ...[
                   Icon(icon, size: AppIconSize.sm, color: accent),
                   const SizedBox(width: AppSpacing.xs),
                 ],

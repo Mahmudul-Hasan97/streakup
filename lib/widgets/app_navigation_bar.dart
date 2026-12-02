@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:provider/provider.dart';
+
+import '../providers/friend_provider.dart';
 import '../theme/app_theme.dart';
 
 /// Bottom navigation for the 4 main tabs: Today, Habits, Friends, Profile.
@@ -18,6 +21,11 @@ class AppNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    // Incoming friend requests show as a badge on the Friends tab.
+    final requests = context.select<FriendProvider, int>(
+      (f) => f.incomingRequests.length,
+    );
+    final requestLabel = requests > 9 ? '9+' : '$requests';
     return DecoratedBox(
       decoration: BoxDecoration(
         color: AppTheme.cardColor(colors),
@@ -36,23 +44,34 @@ class AppNavigationBar extends StatelessWidget {
         animationDuration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : AppMotion.slow,
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.today_outlined),
             selectedIcon: Icon(Icons.today),
             label: 'Today',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.checklist_outlined),
             selectedIcon: Icon(Icons.checklist),
             label: 'Habits',
           ),
           NavigationDestination(
-            icon: Icon(Icons.group_outlined),
-            selectedIcon: Icon(Icons.group),
+            icon: Badge(
+              isLabelVisible: requests > 0,
+              label: Text(requestLabel),
+              child: const Icon(Icons.group_outlined),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: requests > 0,
+              label: Text(requestLabel),
+              child: const Icon(Icons.group),
+            ),
             label: 'Friends',
+            tooltip: requests > 0
+                ? 'Friends, $requests new ${requests == 1 ? 'request' : 'requests'}'
+                : null,
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person),
             label: 'Profile',

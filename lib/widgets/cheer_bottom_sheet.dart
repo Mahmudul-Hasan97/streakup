@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_theme.dart';
+
 /// The small emojis a user can send as a cheer.
 const List<String> cheerEmojis = ['👏', '🔥', '💪', '🎉', '❤️', '🌟'];
 
@@ -26,35 +28,44 @@ class CheerBottomSheet extends StatelessWidget {
     final theme = Theme.of(context);
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xl,
+          0,
+          AppSpacing.xl,
+          AppSpacing.xl,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Cheer $friendName on!', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text('Pick an emoji to send',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                )),
-            const SizedBox(height: 16),
+            Text(
+              'Cheer $friendName on!',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text('Pick an emoji to send', style: theme.textTheme.bodyMedium),
+            const SizedBox(height: AppSpacing.xl),
             Wrap(
               alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
               children: [
                 for (final emoji in cheerEmojis)
                   InkWell(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     onTap: () => Navigator.of(context).pop(emoji),
                     child: Container(
                       width: 56,
                       height: 56,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(16),
+                        color: theme.colorScheme.surfaceContainer,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
                       ),
-                      child: Text(emoji, style: const TextStyle(fontSize: 28)),
+                      child: Text(emoji, style: theme.textTheme.headlineSmall),
                     ),
                   ),
               ],

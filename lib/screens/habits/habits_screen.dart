@@ -86,8 +86,25 @@ class HabitsScreen extends StatelessWidget {
       );
     }
 
+    final brand = StreakUpBrand.of(context);
     return Scaffold(
+      // Same blue scoreboard panel as the Today, Friends and Profile tabs.
       appBar: AppBar(
+        toolbarHeight: 72,
+        backgroundColor: Colors.transparent,
+        foregroundColor: brand.onPanel,
+        titleTextStyle: theme.textTheme.headlineSmall?.copyWith(
+          color: brand.onPanel,
+        ),
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            bottom: Radius.circular(AppRadius.xl),
+          ),
+        ),
+        flexibleSpace: DecoratedBox(
+          decoration: BoxDecoration(gradient: brand.panelGradient),
+        ),
         title: Text(active.isEmpty ? 'Habits' : 'Habits · ${active.length}'),
       ),
       floatingActionButton: hasAny
