@@ -4,11 +4,16 @@ import 'package:provider/provider.dart';
 
 import 'firebase_options.dart';
 import 'providers/auth_provider.dart';
+import 'providers/check_in_provider.dart';
 import 'providers/friend_provider.dart';
+import 'providers/habit_provider.dart';
 import 'repositories/auth_repository.dart';
+import 'repositories/check_in_repository.dart';
 import 'repositories/friend_repository.dart';
+import 'repositories/habit_repository.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/home_shell.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,19 +37,28 @@ class StreakUpApp extends StatelessWidget {
               friends!..updateSession(auth.uid, auth.profile),
         ),
 
-        // TODO(teammates): register the other feature providers here.
-        // Each one depends on the signed-in uid, so use
-        // ChangeNotifierProxyProvider<AuthProvider, X> and, when auth.uid
-        // changes or becomes null (logout), cancel its StreamSubscriptions
-        // and clear its state.
-        //
-        // TODO: HabitProvider    (habits stream, create/edit/archive, today's list)
-        // TODO: CheckInProvider  (log stream, check in / undo, streaks)
+        // Feature providers depend on the signed-in uid. When auth.uid
+        // changes or becomes null (logout), they cancel their
+        // StreamSubscriptions and clear their state.
+        ChangeNotifierProxyProvider<AuthProvider, HabitProvider>(
+          create: (_) => HabitProvider(HabitRepository()),
+          update: (_, auth, habits) => habits!..updateUser(auth.uid),
+        ),
+        // Also needs HabitProvider: it listens to today's log of every
+        // habit due today, so it must know which habits those are.
+        ChangeNotifierProxyProvider2<AuthProvider, HabitProvider,
+            CheckInProvider>(
+          create: (_) => CheckInProvider(CheckInRepository()),
+          update: (_, auth, habits, checkIns) =>
+              checkIns!..update(auth.uid, habits.activeHabits),
+        ),
       ],
       child: MaterialApp(
         title: 'StreakUp',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.deepOrange),
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: ThemeMode.system,
         home: const AuthGate(),
       ),
     );
