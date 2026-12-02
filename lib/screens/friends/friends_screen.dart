@@ -120,7 +120,14 @@ class _FriendsScreenState extends State<FriendsScreen> {
       body = _buildContent(friends);
     }
 
-    return Scaffold(body: body);
+    return Scaffold(
+      body: Column(
+        children: [
+          OfflineBanner(visible: friends.isOffline),
+          Expanded(child: body),
+        ],
+      ),
+    );
   }
 
   Widget _buildContent(FriendProvider friends) {

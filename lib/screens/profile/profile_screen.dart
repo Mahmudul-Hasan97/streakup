@@ -20,6 +20,7 @@ class ProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final profile = auth.profile;
+    final friendsOffline = context.watch<FriendProvider>().isOffline;
 
     final Widget content;
     if (auth.isProfileLoading) {
@@ -46,32 +47,42 @@ class ProfileScreen extends StatelessWidget {
     }
 
     return Scaffold(
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+      body: Column(
         children: [
-          _ProfileHeader(profile: profile),
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: 560 + 2 * AppSpacing.lg,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.xl,
-                  AppSpacing.lg,
-                  0,
+          OfflineBanner(visible: friendsOffline),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+              children: [
+                _ProfileHeader(profile: profile),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: 560 + 2 * AppSpacing.lg,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        AppSpacing.xl,
+                        AppSpacing.lg,
+                        0,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          content,
+                          const SizedBox(height: AppSpacing.xxl),
+                          // Always shown, so even an "Unknown user" can log out.
+                          _LogoutButton(
+                            busy: auth.isBusy,
+                            onPressed: auth.logout,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    content,
-                    const SizedBox(height: AppSpacing.xxl),
-                    // Always shown, so even an "Unknown user" can log out.
-                    _LogoutButton(busy: auth.isBusy, onPressed: auth.logout),
-                  ],
-                ),
-              ),
+              ],
             ),
           ),
         ],

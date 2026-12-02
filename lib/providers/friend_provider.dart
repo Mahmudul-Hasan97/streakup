@@ -8,6 +8,7 @@ import '../models/friendship.dart';
 import '../repositories/friend_repository.dart';
 import '../utils/friend_errors.dart';
 import '../utils/leaderboard_utils.dart';
+import '../utils/network_errors.dart';
 import '../utils/write_utils.dart';
 
 /// Result of a write action, so the screen can show a SnackBar.
@@ -49,6 +50,7 @@ class FriendProvider extends ChangeNotifier {
   bool _friendshipsLoaded = false;
   bool _cheersLoaded = false;
   String? _loadError;
+  bool _isOffline = false; // set by a stream error, cleared by the next snapshot
 
   bool _sending = false;
   final Set<String> _busyUids = {}; // uids with a write in progress
@@ -60,6 +62,9 @@ class FriendProvider extends ChangeNotifier {
 
   bool get isLoading => _uid != null && !_friendshipsLoaded;
   String? get loadError => _loadError;
+
+  /// True while a stream reports no connection; the screen shows OfflineBanner.
+  bool get isOffline => _isOffline;
 
   /// True while a friend request is being sent — disable the button.
   bool get isSending => _sending;
@@ -182,12 +187,14 @@ class FriendProvider extends ChangeNotifier {
         _friendships = friendships;
         _friendshipsLoaded = true;
         _loadError = null;
+        _isOffline = false;
         _syncProfileStreams();
         _notify();
       },
       onError: (Object e) {
         _friendshipsLoaded = true;
         _loadError = friendErrorMessage(e);
+        if (isOfflineError(e)) _isOffline = true;
         _notify();
       },
     );
@@ -198,11 +205,13 @@ class FriendProvider extends ChangeNotifier {
       (cheers) {
         _cheers = cheers;
         _cheersLoaded = true;
+        _isOffline = false;
         _notify();
       },
       onError: (Object e) {
         // The cheer count is optional; do not block the whole screen.
         _cheersLoaded = true;
+        if (isOfflineError(e)) _isOffline = true;
         _notify();
       },
     );
@@ -232,6 +241,7 @@ class FriendProvider extends ChangeNotifier {
         onError: (Object e) {
           // Missing or no longer allowed (e.g. just unfriended).
           _profiles[uid] = null;
+          if (isOfflineError(e)) _isOffline = true;
           _notify();
         },
       );
@@ -257,6 +267,7 @@ class FriendProvider extends ChangeNotifier {
     _friendshipsLoaded = false;
     _cheersLoaded = false;
     _loadError = null;
+    _isOffline = false;
     _sending = false;
     _busyUids.clear();
     _friendshipLimit = FriendRepository.pageSize;
