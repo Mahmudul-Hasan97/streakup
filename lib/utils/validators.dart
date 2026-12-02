@@ -73,3 +73,24 @@ String? validateHabitName(String? value) {
   }
   return null;
 }
+
+const int minDailyTarget = 1;
+const int maxDailyTarget = 100;
+
+String? validateDailyTarget(int? value) {
+  if (value == null) return 'Please enter a daily target.';
+  if (value < minDailyTarget || value > maxDailyTarget) {
+    return 'Daily target must be $minDailyTarget-$maxDailyTarget.';
+  }
+  return null;
+}
+
+/// Weekdays: 1 = Monday ... 7 = Sunday. At least one day is required.
+String? validateScheduleDays(List<int> days) {
+  if (days.isEmpty) return 'Pick at least one day.';
+  if (days.any((d) => d < 1 || d > 7)) return 'Invalid weekday.';
+  return null;
+}
+
+/// Removes duplicates and sorts, e.g. [5, 1, 1] -> [1, 5].
+List<int> normalizeScheduleDays(List<int> days) => days.toSet().toList()..sort();
