@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/auth_provider.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/validators.dart';
 import 'auth_widgets.dart';
 
@@ -62,6 +63,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
       child: AuthPage(
         title: 'Create your account',
         subtitle: 'Pick a short username so friends can find you.',
+        // Every streak starts at day one.
+        scoreLabel: 'DAY ONE',
+        scoreValue: 1,
+        scoreCaption: 'starts today',
         child: Form(
           key: _formKey,
           child: Column(
@@ -69,7 +74,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             children: [
               if (auth.errorMessage != null) ...[
                 ErrorBanner(message: auth.errorMessage!),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.lg),
               ],
               TextFormField(
                 controller: _nameController,
@@ -85,7 +90,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 validator: validateName,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               TextFormField(
                 controller: _usernameController,
                 enabled: !busy,
@@ -103,7 +108,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 validator: validateUsername,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               TextFormField(
                 controller: _emailController,
                 enabled: !busy,
@@ -118,7 +123,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 validator: validateEmail,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               TextFormField(
                 controller: _passwordController,
                 enabled: !busy,
@@ -140,13 +145,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 validator: validatePassword,
                 onFieldSubmitted: (_) => _submit(),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: AppSpacing.xl),
               SubmitButton(
                 label: 'Create account',
                 busy: busy,
                 onPressed: _submit,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               TextButton(
                 onPressed: busy ? null : () => Navigator.of(context).pop(),
                 child: const Text('Already have an account? Log in'),

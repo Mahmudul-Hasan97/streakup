@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/auth_provider.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/validators.dart';
 import 'auth_widgets.dart';
 import 'register_screen.dart';
@@ -69,6 +70,10 @@ class _LoginScreenState extends State<LoginScreen> {
     return AuthPage(
       title: 'Welcome back',
       subtitle: 'Log in to keep your streaks going.',
+      // Illustration only: a goal to aim for, not the user's real data.
+      scoreLabel: 'NEXT GOAL',
+      scoreValue: 30,
+      scoreCaption: 'day streak',
       child: Form(
         key: _formKey,
         child: Column(
@@ -76,7 +81,7 @@ class _LoginScreenState extends State<LoginScreen> {
           children: [
             if (auth.errorMessage != null) ...[
               ErrorBanner(message: auth.errorMessage!),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
             ],
             TextFormField(
               controller: _emailController,
@@ -92,7 +97,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               validator: validateEmail,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             TextFormField(
               controller: _passwordController,
               enabled: !busy,
@@ -113,9 +118,9 @@ class _LoginScreenState extends State<LoginScreen> {
               validator: validatePassword,
               onFieldSubmitted: (_) => _submit(),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.xl),
             SubmitButton(label: 'Log in', busy: busy, onPressed: _submit),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             TextButton(
               onPressed: busy ? null : _openRegister,
               child: const Text("Don't have an account? Register"),
